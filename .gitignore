@@ -42,3 +42,5 @@ next-env.d.ts
 
 
 *.md
+build.err
+build.log
