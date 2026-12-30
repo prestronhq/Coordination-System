@@ -1,220 +1,112 @@
-import { SectorIcon } from "@/components/SectorIcon";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSectorConfig } from "@/lib/sectors";
-import { StatusBadge, PriorityBadge } from "@/components/StatusBadge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft } from "@/lib/icons";
+import { DEMO_USERS } from "@/lib/auth";
+import { describeFields, PRIORITY_LABELS } from "@/lib/sectors";
+import { FieldList } from "@/components/FieldList";
+import { SectorTile } from "@/components/SectorTile";
+import { HighPriority, Status } from "@/components/Status";
 import { formatDateTime } from "@/lib/utils";
 import { ReviewActions } from "./ReviewActions";
-import { DEMO_USERS } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const metadata: Metadata = { title: "Review an update" };
 
-export default async function ReviewDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function ReviewDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const update = await prisma.update.findUnique({
-    where: { id },
-    include: { sector: true },
-  });
-
+  const update = await prisma.update.findUnique({ where: { id }, include: { sector: true } });
   if (!update) notFound();
 
-  const sectorConfig = getSectorConfig(update.sector.key);
-  const sectorFields = JSON.parse(update.sectorFields || "{}");
-
-  const submittedBy = DEMO_USERS.find((u) => u.id === update.submittedById);
-  const reviewedBy = update.reviewedById
-    ? DEMO_USERS.find((u) => u.id === update.reviewedById)
-    : null;
-
+  const nameOf = (userId: string | null) => DEMO_USERS.find((u) => u.id === userId)?.name ?? userId ?? "";
   const canReview = update.status === "pending" || update.status === "needs_correction";
+  // A pending update that already has a review was returned once and has been corrected
+  const corrected = update.status === "pending" && !!update.reviewedAt;
+
+  const history = [
+    { what: `Sent by ${nameOf(update.submittedById)}`, when: update.submittedAt, note: null as string | null },
+    ...(update.reviewedAt
+      ? [
+          {
+            what: `${
+              update.status === "approved"
+                ? "Published"
+                : update.status === "rejected"
+                  ? "Rejected"
+                  : "Correction requested"
+            } by ${nameOf(update.reviewedById)}`,
+            when: update.reviewedAt,
+            note: update.reviewComment,
+          },
+        ]
+      : []),
+    ...(corrected ? [{ what: "Corrected and sent again", when: null, note: null }] : []),
+  ];
 
   return (
     <div>
-      <div className="mb-6">
-        <Link
-          href="/admin/review"
-          className="flex items-center gap-1 text-sm text-text-muted hover:text-text-strong mb-4"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Review Queue
-        </Link>
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-text-strong mb-2">{update.title}</h1>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-2xl">{update.sector.icon}</span>
-              <StatusBadge status={update.status} />
-              <PriorityBadge priority={update.priority} />
-            </div>
-          </div>
-        </div>
-      </div>
+      <Link
+        href="/admin/review"
+        className="inline-flex items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue"
+      >
+        <ArrowLeft aria-hidden className="size-4" />
+        Review queue
+      </Link>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Main content */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Description</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-text-default leading-relaxed whitespace-pre-wrap">
-                {update.description}
-              </p>
-            </CardContent>
-          </Card>
+      <div className="mt-3 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="flex items-center gap-2.5 font-semibold text-ink">
+              <SectorTile sector={update.sector.key} size="sm" />
+              {update.sector.name}
+            </span>
+            <Status status={update.status} />
+            <HighPriority priority={update.priority} />
+          </p>
+          <h1 className="page-title mt-4">{update.title}</h1>
+          <p className="mt-4 max-w-[65ch] whitespace-pre-wrap text-lg leading-relaxed text-ink">{update.description}</p>
 
-          {sectorConfig && Object.keys(sectorFields).length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  {sectorConfig.name}-Specific Details
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {sectorConfig.fields.map((field) => {
-                    const val = sectorFields[field.key];
-                    if (!val) return null;
-                    return (
-                      <div key={field.key}>
-                        <dt className="text-xs font-medium text-text-muted uppercase tracking-wide">
-                          {field.label}
-                        </dt>
-                        <dd className="text-sm text-text-strong mt-1">{val}</dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-              </CardContent>
-            </Card>
-          )}
+          <h2 className="mb-3 mt-9 text-lg">Details</h2>
+          <FieldList
+            items={[
+              { key: "location", label: "Location", value: update.location },
+              ...describeFields(update.sector.key, update.sectorFields),
+              { key: "priority", label: "Priority", value: PRIORITY_LABELS[update.priority] ?? update.priority },
+            ]}
+          />
 
-          {/* Audit trail */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Audit Trail</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="flex items-start gap-3 text-sm">
-                  <div className="w-2 h-2 rounded-full bg-primary-500 mt-1.5 flex-shrink-0" />
-                  <div>
-                    <span className="font-medium text-text-strong">Submitted</span>
-                    <span className="text-text-muted"> by {submittedBy?.name ?? update.submittedById}</span>
-                    <div className="text-xs text-text-subtle">{formatDateTime(update.submittedAt)}</div>
-                  </div>
-                </div>
-
-                {update.reviewedAt && reviewedBy && (
-                  <div className="flex items-start gap-3 text-sm">
-                    <div
-                      className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
-                        update.status === "approved"
-                          ? "bg-secondary-500"
-                          : update.status === "rejected"
-                          ? "bg-error-500"
-                          : "bg-amber-500"
-                      }`}
-                    />
-                    <div>
-                      <span className="font-medium text-text-strong">
-                        {update.status === "approved"
-                          ? "Approved"
-                          : update.status === "rejected"
-                          ? "Rejected"
-                          : "Correction requested"}
-                      </span>
-                      <span className="text-text-muted"> by {reviewedBy.name}</span>
-                      <div className="text-xs text-text-subtle">
-                        {formatDateTime(update.reviewedAt)}
-                      </div>
-                      {update.reviewComment && (
-                        <div className="mt-1 text-sm text-text-muted bg-surface-1 rounded p-2">
-                          {update.reviewComment}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {update.publishedAt && (
-                  <div className="flex items-start gap-3 text-sm">
-                    <div className="w-2 h-2 rounded-full bg-teal-500 mt-1.5 flex-shrink-0" />
-                    <div>
-                      <span className="font-medium text-text-strong">Published to public bulletin</span>
-                      <div className="text-xs text-text-subtle">{formatDateTime(update.publishedAt)}</div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+          <h2 className="mt-9 text-lg">History</h2>
+          <ol className="mt-3">
+            {history.map((h, i) => (
+              <li key={i} className="relative pb-5 pl-7 last:pb-0">
+                {i < history.length - 1 && <span aria-hidden className="absolute bottom-0 left-1.25 top-2 w-0.5 bg-line" />}
+                <span aria-hidden className="absolute left-0 top-1.5 size-3 rounded-full bg-blue" />
+                <p className="font-semibold text-ink">{h.what}</p>
+                {h.when && <p className="text-sm text-muted">{formatDateTime(h.when)}</p>}
+                {h.note && <p className="mt-1.5 max-w-[65ch]">{h.note}</p>}
+              </li>
+            ))}
+          </ol>
         </div>
 
-        {/* Sidebar */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Details</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div>
-                <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-1">Sector</div>
-                <div className="flex items-center gap-1.5">
-                  <SectorIcon iconKey={update.sector.icon} className="size-4 p-0 bg-transparent text-current" />
-                  <span className="text-text-strong">{update.sector.name}</span>
-                </div>
-              </div>
-              <div>
-                <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-1">Location</div>
-                <div className="text-text-strong">{update.location}</div>
-              </div>
-              <div>
-                <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-1">Priority</div>
-                <PriorityBadge priority={update.priority} />
-              </div>
-              <div>
-                <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-1">Status</div>
-                <StatusBadge status={update.status} />
-              </div>
-              <div>
-                <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-1">Submitted By</div>
-                <div className="text-text-strong">{submittedBy?.name ?? update.submittedById}</div>
-              </div>
-              <div>
-                <div className="text-xs font-medium text-text-muted uppercase tracking-wide mb-1">Submitted At</div>
-                <div className="text-text-strong">{formatDateTime(update.submittedAt)}</div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {canReview && <ReviewActions updateId={update.id} />}
-
-          {!canReview && update.status === "approved" && update.publishedAt && (
-            <Card className="bg-secondary-50 border-secondary-200">
-              <CardContent className="p-4">
-                <p className="text-sm font-semibold text-secondary-800 mb-1">Published</p>
-                <p className="text-xs text-secondary-700">
-                  This update is live on the public bulletin.
-                </p>
-                <Link
-                  href={`/bulletin/${update.id}`}
-                  className="text-xs text-secondary-700 underline mt-2 block"
-                  target="_blank"
-                >
-                  View on public bulletin →
-                </Link>
-              </CardContent>
-            </Card>
+        <div className="lg:sticky lg:top-10 lg:self-start">
+          {canReview ? (
+            <ReviewActions updateId={update.id} />
+          ) : update.status === "approved" ? (
+            <section className="rounded-md bg-published-tint p-5">
+              <h2 className="text-lg">On the public site</h2>
+              <p className="mt-1">Published {formatDateTime(update.publishedAt)}.</p>
+              <Link href={`/bulletin/${update.id}`} className="text-link mt-2 inline-block py-2">
+                See the public notice
+              </Link>
+            </section>
+          ) : (
+            <section className="rounded-md bg-rejected-tint p-5">
+              <h2 className="text-lg">Rejected</h2>
+              <p className="mt-1">This update is closed and is not public.</p>
+            </section>
           )}
         </div>
       </div>

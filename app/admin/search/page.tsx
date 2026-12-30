@@ -1,143 +1,115 @@
-import { SectorIcon } from "@/components/SectorIcon";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-import { ACTIVE_SECTORS } from "@/lib/sectors";
-import { StatusBadge, PriorityBadge } from "@/components/StatusBadge";
-import { Card, CardContent } from "@/components/ui/card";
-import { formatDateTime } from "@/lib/utils";
 import { Prisma } from "@prisma/client";
+import { Search } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { ACTIVE_SECTORS, STATUS_LABELS } from "@/lib/sectors";
+import { UpdateRow } from "@/components/UpdateRow";
+import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const metadata: Metadata = { title: "All updates" };
+
+const LIMIT = 50;
 
 export default async function AdminSearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    q?: string;
-    sector?: string;
-    status?: string;
-  }>;
+  searchParams: Promise<{ q?: string; sector?: string; status?: string }>;
 }) {
   const sp = await searchParams;
-  const q = sp.q ?? "";
-  const sectorFilter = sp.sector ?? "";
-  const statusFilter = sp.status ?? "";
+  const q = sp.q?.trim() ?? "";
+  const sector = sp.sector ?? "";
+  const status = sp.status ?? "";
+  const filtered = !!(q || sector || status);
 
   const where: Prisma.UpdateWhereInput = {
-    ...(sectorFilter ? { sector: { key: sectorFilter } } : {}),
-    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(sector ? { sector: { key: sector } } : {}),
+    ...(status ? { status } : {}),
     ...(q
       ? {
           OR: [
-            { title: { contains: q } },
-            { description: { contains: q } },
-            { location: { contains: q } },
+            { title: { contains: q, mode: "insensitive" } },
+            { description: { contains: q, mode: "insensitive" } },
+            { location: { contains: q, mode: "insensitive" } },
           ],
         }
       : {}),
   };
 
-  const updates = q || sectorFilter || statusFilter
-    ? await prisma.update.findMany({
-        where,
-        orderBy: { submittedAt: "desc" },
-        take: 50,
-        include: { sector: true },
-      })
-    : [];
+  const [updates, total] = await Promise.all([
+    prisma.update.findMany({
+      where,
+      orderBy: { submittedAt: "desc" },
+      take: LIMIT,
+      include: { sector: true },
+    }),
+    prisma.update.count({ where }),
+  ]);
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-text-strong">Search All Updates</h1>
-        <p className="text-text-muted text-sm mt-1">
-          Search across all sectors, locations, and keywords.
-        </p>
-      </div>
+      <h1 className="page-title">All updates</h1>
 
-      {/* Search form */}
-      <form className="bg-white border border-border-default rounded-lg p-4 mb-6 space-y-4">
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="lg:col-span-2">
-            <input
-              name="q"
-              defaultValue={q}
-              placeholder="Search keywords, title, location…"
-              className="w-full h-9 px-3 rounded-md border border-border-strong text-sm focus:outline-none focus:ring-2 focus:ring-blue-900"
-            />
-          </div>
-          <select
-            name="sector"
-            defaultValue={sectorFilter}
-            className="h-9 px-3 rounded-md border border-border-strong text-sm focus:outline-none focus:ring-2 focus:ring-blue-900 bg-white"
-          >
-            <option value="">All Sectors</option>
-            {ACTIVE_SECTORS.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.icon} {s.name}
-              </option>
-            ))}
-          </select>
-          <select
-            name="status"
-            defaultValue={statusFilter}
-            className="h-9 px-3 rounded-md border border-border-strong text-sm focus:outline-none focus:ring-2 focus:ring-blue-900 bg-white"
-          >
-            <option value="">All Statuses</option>
-            <option value="pending">Pending Review</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="needs_correction">Needs Correction</option>
-          </select>
-        </div>
-        <button
-          type="submit"
-          className="bg-primary-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-primary-700 transition-colors"
-        >
+      {/* key: the fields follow the address when a filter is cleared or linked to */}
+      <form
+        key={`${q}|${sector}|${status}`}
+        role="search"
+        className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_13rem_auto]"
+      >
+        <input
+          name="q"
+          defaultValue={q}
+          aria-label="Search updates"
+          placeholder="Word, place or road"
+          className="field sm:max-lg:col-span-2"
+        />
+        <select name="sector" defaultValue={sector} aria-label="Sector" className="field">
+          <option value="">All sectors</option>
+          {ACTIVE_SECTORS.map((s) => (
+            <option key={s.key} value={s.key}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <select name="status" defaultValue={status} aria-label="Status" className="field">
+          <option value="">Any status</option>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <Button type="submit" className="sm:max-lg:col-span-2">
+          <Search aria-hidden className="size-5" />
           Search
-        </button>
+        </Button>
       </form>
 
-      {/* Results */}
-      {!q && !sectorFilter && !statusFilter ? (
-        <div className="text-center py-16 text-text-subtle">
-          <p className="text-lg">Enter a search term or apply a filter.</p>
+      <p className="mt-6 text-muted">
+        {total > LIMIT ? `Newest ${LIMIT} of ${total} updates` : `${total} ${total === 1 ? "update" : "updates"}`}
+        {filtered && (
+          <>
+            {" "}
+            <Link href="/admin/search" className="text-link ml-2">
+              Clear filters
+            </Link>
+          </>
+        )}
+      </p>
+
+      {updates.length === 0 ? (
+        <div className="py-10">
+          <h2 className="text-2xl">Nothing found</h2>
+          <p className="mt-2 text-lg">Try fewer words, or another sector or status.</p>
         </div>
-      ) : updates.length === 0 ? (
-        <Card className="text-center py-12">
-          <CardContent>
-            <p className="text-text-muted">No results found.</p>
-          </CardContent>
-        </Card>
       ) : (
-        <>
-          <p className="text-sm text-text-muted mb-3">{updates.length} result{updates.length !== 1 ? "s" : ""}</p>
-          <div className="space-y-3">
-            {updates.map((update) => (
-              <Link key={update.id} href={`/admin/review/${update.id}`}>
-                <Card className="hover:shadow-md hover:border-primary-200 transition-all cursor-pointer">
-                  <CardContent className="p-4">
-                    <div className="flex items-start gap-3">
-                      <SectorIcon iconKey={update.sector.icon} className="size-8 p-1.5" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap mb-1">
-                          <StatusBadge status={update.status} />
-                          <PriorityBadge priority={update.priority} />
-                          <span className="text-xs text-text-subtle">{update.sector.name}</span>
-                        </div>
-                        <h3 className="font-semibold text-text-strong">{update.title}</h3>
-                        <p className="text-xs text-text-muted mt-0.5">
-                          {update.location} · {formatDateTime(update.submittedAt)}
-                        </p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </>
+        <ul className="mt-2 divide-y divide-line border-t border-line">
+          {updates.map((u) => (
+            <UpdateRow key={u.id} update={u} href={`/admin/review/${u.id}`} />
+          ))}
+        </ul>
       )}
     </div>
   );

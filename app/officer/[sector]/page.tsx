@@ -1,16 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { SquarePen } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
-import { getSectorConfig, STATUS_LABELS } from "@/lib/sectors";
-import { StatusBadge, PriorityBadge } from "@/components/StatusBadge";
+import { getSectorConfig } from "@/lib/sectors";
+import { SectorTile } from "@/components/SectorTile";
+import { UpdateRow } from "@/components/UpdateRow";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, LucideFileText } from "@/lib/icons";
-import { formatDateTime } from "@/lib/utils";
-import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const metadata: Metadata = { title: "My updates" };
 
 export default async function OfficerDashboard({
   params,
@@ -22,101 +23,73 @@ export default async function OfficerDashboard({
   if (!user) redirect("/login");
 
   const sectorConfig = getSectorConfig(sector);
-
-  // Count by status
   const updates = await prisma.update.findMany({
     where: { sector: { key: sector }, submittedById: user.id },
     orderBy: { submittedAt: "desc" },
     include: { sector: true },
   });
 
-  const counts = {
-    pending: updates.filter((u) => u.status === "pending").length,
-    approved: updates.filter((u) => u.status === "approved").length,
-    rejected: updates.filter((u) => u.status === "rejected").length,
-    needs_correction: updates.filter((u) => u.status === "needs_correction").length,
-  };
+  const groups = [
+    { title: "Needs your correction", status: "needs_correction" },
+    { title: "Waiting for review", status: "pending" },
+    { title: "Published", status: "approved" },
+    { title: "Rejected", status: "rejected" },
+  ]
+    .map((g) => ({ ...g, items: updates.filter((u) => u.status === g.status) }))
+    .filter((g) => g.items.length > 0);
 
   return (
-    <div>
-      <div className="flex items-start justify-between mb-6">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-2xl">{sectorConfig?.icon}</span>
-            <h1 className="text-2xl font-bold text-text-strong">
-              {sectorConfig?.name} Sector
-            </h1>
-          </div>
-          <p className="text-text-muted text-sm">Your submitted updates and their review status.</p>
+    <div className="max-w-4xl">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <SectorTile sector={sector} size="lg" />
+          <h1 className="page-title">{sectorConfig?.name} updates</h1>
         </div>
-        <Button asChild>
+        <Button asChild className="max-sm:w-full">
           <Link href={`/officer/${sector}/submit`}>
-            <PlusCircle className="w-4 h-4" />
-            New Update
+            <SquarePen aria-hidden className="size-5" />
+            Send an update
           </Link>
         </Button>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
-        {(["pending", "approved", "needs_correction", "rejected"] as const).map((status) => (
-          <Card key={status} className="text-center">
-            <CardContent className="p-4">
-              <div className="text-2xl font-bold text-text-strong">{counts[status]}</div>
-              <div className="text-xs text-text-muted mt-1">{STATUS_LABELS[status]}</div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Updates list */}
-      {updates.length === 0 ? (
-        <Card className="text-center py-16">
-          <CardContent>
-            <LucideFileText className="w-12 h-12 text-border-strong mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-text-default mb-2">No updates yet</h3>
-            <p className="text-text-muted text-sm mb-6">
-              Submit your first update to get started.
-            </p>
-            <Button asChild>
-              <Link href={`/officer/${sector}/submit`}>
-                <PlusCircle className="w-4 h-4" />
-                Submit an Update
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {updates.map((update) => (
-            <Link key={update.id} href={`/officer/${sector}/update/${update.id}`}>
-              <Card className="hover:shadow-md hover:border-primary-200 transition-all cursor-pointer">
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <StatusBadge status={update.status} />
-                        <PriorityBadge priority={update.priority} />
-                      </div>
-                      <h3 className="font-semibold text-text-strong truncate">{update.title}</h3>
-                      <p className="text-sm text-text-muted mt-0.5">
-                        {update.location} · Submitted {formatDateTime(update.submittedAt)}
-                      </p>
-                      {(update.status === "rejected" || update.status === "needs_correction") &&
-                        update.reviewComment && (
-                          <p className="text-sm text-amber-700 mt-1 line-clamp-1">
-                            Admin note: {update.reviewComment}
-                          </p>
-                        )}
-                    </div>
-                    <span className="text-text-subtle text-lg flex-shrink-0">›</span>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
+      {updates.length === 0 && (
+        <div className="mt-12">
+          <h2 className="text-2xl">Nothing sent yet</h2>
+          <p className="mt-2 max-w-prose text-lg">
+            Send your first update. The district administrator checks it, then it goes on the public site.
+          </p>
         </div>
       )}
+
+      {groups.map((g) => {
+        const urgent = g.status === "needs_correction";
+        return (
+          <section key={g.status} className={urgent ? "mt-8 rounded-md bg-correction-tint px-4 pb-1 pt-5 sm:px-6" : "mt-10"}>
+            <h2 className="flex items-baseline gap-2 text-xl">
+              {g.title}
+              <span className="font-normal tabular-nums text-muted">{g.items.length}</span>
+            </h2>
+            <ul className="mt-1 divide-y divide-ink/10">
+              {g.items.map((u) => (
+                <UpdateRow
+                  key={u.id}
+                  update={u}
+                  href={`/officer/${sector}/update/${u.id}`}
+                  showStatus={false}
+                  showSector={false}
+                >
+                  {(urgent || g.status === "rejected") && u.reviewComment && (
+                    <span className="mt-2 block max-w-[68ch] text-ink">
+                      <span className="font-semibold">Administrator:</span> {u.reviewComment}
+                    </span>
+                  )}
+                </UpdateRow>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

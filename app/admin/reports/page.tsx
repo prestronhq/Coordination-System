@@ -1,10 +1,13 @@
+import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_SECTORS } from "@/lib/sectors";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FilterTabs } from "@/components/FilterTabs";
+import { SectorTile } from "@/components/SectorTile";
 import { ReportExporter } from "./ReportExporter";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const metadata: Metadata = { title: "Reports" };
 
 type Period = "monthly" | "quarterly" | "annual";
 
@@ -16,7 +19,7 @@ function getPeriodRange(period: Period, date: Date): { start: Date; end: Date; l
     return {
       start: new Date(y, 0, 1),
       end: new Date(y, 11, 31, 23, 59, 59),
-      label: `Year ${y}`,
+      label: `${y}`,
     };
   }
   if (period === "quarterly") {
@@ -50,7 +53,6 @@ async function getReportData(period: Period) {
     {
       sectorKey: string;
       sectorName: string;
-      sectorIcon: string;
       total: number;
       pending: number;
       approved: number;
@@ -64,7 +66,6 @@ async function getReportData(period: Period) {
     sectorStats[s.key] = {
       sectorKey: s.key,
       sectorName: s.name,
-      sectorIcon: s.icon,
       total: 0,
       pending: 0,
       approved: 0,
@@ -102,6 +103,7 @@ async function getReportData(period: Period) {
     pending: updates.filter((u) => u.status === "pending").length,
     approved: updates.filter((u) => u.status === "approved").length,
     rejected: updates.filter((u) => u.status === "rejected").length,
+    needs_correction: updates.filter((u) => u.status === "needs_correction").length,
   };
 
   return {
@@ -111,144 +113,118 @@ async function getReportData(period: Period) {
   };
 }
 
+const SEGMENTS = [
+  { key: "approved", label: "Published", bar: "bg-published" },
+  { key: "pending", label: "Waiting", bar: "bg-sun" },
+  { key: "needs_correction", label: "Needs correction", bar: "bg-correction" },
+  { key: "rejected", label: "Rejected", bar: "bg-line-strong" },
+] as const;
+
+function duration(hours: number | null): string {
+  if (hours === null) return "No reviews";
+  return hours < 24 ? `${hours} h` : `${Math.round(hours / 24)} d`;
+}
+
 export default async function ReportsPage({
   searchParams,
 }: {
   searchParams: Promise<{ period?: string }>;
 }) {
   const sp = await searchParams;
-  const period = (sp.period as Period) ?? "monthly";
+  const period: Period = sp.period === "quarterly" || sp.period === "annual" ? sp.period : "monthly";
   const { range, sectorStats, totals } = await getReportData(period);
-
-  const periodLinks: { label: string; value: Period }[] = [
-    { label: "Monthly", value: "monthly" },
-    { label: "Quarterly", value: "quarterly" },
-    { label: "Annual", value: "annual" },
-  ];
+  const max = Math.max(1, ...sectorStats.map((s) => s.total));
 
   return (
     <div>
-      <div className="flex items-start justify-between flex-wrap gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-text-strong">Reports</h1>
-          <p className="text-text-muted text-sm mt-1">{range.label}</p>
-        </div>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="page-title">Report for {range.label}</h1>
         <ReportExporter period={period} label={range.label} sectorStats={sectorStats} totals={totals} />
       </div>
 
-      {/* Period selector */}
-      <div className="flex gap-2 mb-6">
-        {periodLinks.map((p) => (
-          <a
-            key={p.value}
-            href={`/admin/reports?period=${p.value}`}
-            className={`px-4 py-2 rounded-md text-sm font-medium border transition-colors ${
-              period === p.value
-                ? "bg-primary-600 text-white border-primary-600"
-                : "bg-white text-text-default border-border-strong hover:border-blue-400"
-            }`}
-          >
-            {p.label}
-          </a>
-        ))}
+      <div className="mt-4">
+        <FilterTabs
+          label="Report period"
+          tabs={(
+            [
+              ["monthly", "This month"],
+              ["quarterly", "This quarter"],
+              ["annual", "This year"],
+            ] as const
+          ).map(([value, label]) => ({
+            href: `/admin/reports?period=${value}`,
+            label,
+            active: period === value,
+          }))}
+        />
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Card>
-          <CardContent className="p-4 text-center">
-            <div className="text-3xl font-bold text-text-strong">{totals.total}</div>
-            <div className="text-xs text-text-muted mt-1">Total Submissions</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-secondary-50 border-secondary-200">
-          <CardContent className="p-4 text-center">
-            <div className="text-3xl font-bold text-secondary-800">{totals.approved}</div>
-            <div className="text-xs text-green-600 mt-1">Approved</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-warning-50 border-warning-200">
-          <CardContent className="p-4 text-center">
-            <div className="text-3xl font-bold text-warning-800">{totals.pending}</div>
-            <div className="text-xs text-yellow-600 mt-1">Pending</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-error-50 border-error-200">
-          <CardContent className="p-4 text-center">
-            <div className="text-3xl font-bold text-error-800">{totals.rejected}</div>
-            <div className="text-xs text-red-600 mt-1">Rejected</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Sector breakdown table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Sector Performance</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border-default bg-surface-1">
-                  <th className="text-left px-4 py-3 text-xs font-semibold text-text-muted uppercase tracking-wide">
-                    Sector
-                  </th>
-                  <th className="text-center px-3 py-3 text-xs font-semibold text-text-muted uppercase tracking-wide">
-                    Total
-                  </th>
-                  <th className="text-center px-3 py-3 text-xs font-semibold text-text-muted uppercase tracking-wide">
-                    Approved
-                  </th>
-                  <th className="text-center px-3 py-3 text-xs font-semibold text-text-muted uppercase tracking-wide">
-                    Pending
-                  </th>
-                  <th className="text-center px-3 py-3 text-xs font-semibold text-text-muted uppercase tracking-wide">
-                    Rejected
-                  </th>
-                  <th className="text-center px-3 py-3 text-xs font-semibold text-text-muted uppercase tracking-wide">
-                    Avg. Approval
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {sectorStats.map((row, i) => (
-                  <tr
-                    key={row.sectorKey}
-                    className={`border-b border-gray-100 ${i % 2 === 0 ? "" : "bg-surface-1/50"}`}
-                  >
-                    <td className="px-4 py-3">
-                      <span className="flex items-center gap-2">
-                        <span>{row.sectorIcon}</span>
-                        <span className="font-medium text-text-strong">{row.sectorName}</span>
-                      </span>
-                    </td>
-                    <td className="text-center px-3 py-3 font-semibold text-text-strong">
-                      {row.total}
-                    </td>
-                    <td className="text-center px-3 py-3 text-secondary-700 font-medium">
-                      {row.approved}
-                    </td>
-                    <td className="text-center px-3 py-3 text-warning-700">
-                      {row.pending}
-                    </td>
-                    <td className="text-center px-3 py-3 text-error-700">
-                      {row.rejected}
-                    </td>
-                    <td className="text-center px-3 py-3 text-text-muted">
-                      {row.avgApprovalHours !== null
-                        ? row.avgApprovalHours < 24
-                          ? `${row.avgApprovalHours}h`
-                          : `${Math.round(row.avgApprovalHours / 24)}d`
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <dl className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 sm:flex sm:flex-wrap sm:gap-x-14">
+        <div>
+          <dt className="text-muted">Updates sent</dt>
+          <dd className="text-[2.75rem] font-bold leading-tight tabular-nums text-ink">{totals.total}</dd>
+        </div>
+        {SEGMENTS.map((s) => (
+          <div key={s.key}>
+            <dt className="flex items-center gap-2 text-muted">
+              <span aria-hidden className={`size-3 rounded-xs ${s.bar}`} />
+              {s.label}
+            </dt>
+            <dd className="text-[2.75rem] font-bold leading-tight tabular-nums text-ink">{totals[s.key]}</dd>
           </div>
-        </CardContent>
-      </Card>
+        ))}
+      </dl>
+
+      <section className="mt-12">
+        <h2 className="text-xl">Updates by sector</h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full tabular-nums">
+            <thead>
+              <tr className="border-b border-line-strong text-left text-sm text-muted">
+                <th className="py-2 pr-4 font-normal">Sector</th>
+                <th className="w-full py-2 pr-4 font-normal max-sm:hidden">Outcome</th>
+                <th className="py-2 pr-4 text-right font-normal">Sent</th>
+                <th className="py-2 pr-4 text-right font-normal">Published</th>
+                <th className="whitespace-nowrap py-2 text-right font-normal">Review time</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {sectorStats.map((r) => (
+                <tr key={r.sectorKey}>
+                  <th className="py-3.5 pr-4 text-left font-semibold text-ink">
+                    <span className="flex items-center gap-3">
+                      <SectorTile sector={r.sectorKey} size="sm" />
+                      {r.sectorName}
+                    </span>
+                  </th>
+                  <td className="pr-4 max-sm:hidden">
+                    <span className="flex h-6 gap-0.5" style={{ width: `${(r.total / max) * 100}%` }}>
+                      {SEGMENTS.filter((s) => r[s.key] > 0).map((s) => (
+                        <span
+                          key={s.key}
+                          title={`${s.label}: ${r[s.key]}`}
+                          className={`rounded-xs ${s.bar}`}
+                          style={{ flex: r[s.key] }}
+                        >
+                          <span className="sr-only">
+                            {s.label}: {r[s.key]}.{" "}
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                  </td>
+                  <td className="pr-4 text-right font-bold text-ink">{r.total}</td>
+                  <td className="pr-4 text-right text-ink">{r.approved}</td>
+                  <td className="whitespace-nowrap text-right text-ink">{duration(r.avgApprovalHours)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-muted">
+          Review time is the average from an officer sending an update to it being published.
+        </p>
+      </section>
     </div>
   );
 }

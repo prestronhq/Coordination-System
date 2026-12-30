@@ -1,11 +1,10 @@
 "use client";
 import { Button } from "@/components/ui/button";
-import { FileDownload, FileSpreadsheet } from "@/lib/icons";
+import { FileDown, Sheet } from "lucide-react";
 
 interface SectorStat {
   sectorKey: string;
   sectorName: string;
-  sectorIcon: string;
   total: number;
   pending: number;
   approved: number;
@@ -18,7 +17,7 @@ interface Props {
   period: string;
   label: string;
   sectorStats: SectorStat[];
-  totals: { total: number; pending: number; approved: number; rejected: number };
+  totals: { total: number; pending: number; approved: number; rejected: number; needs_correction: number };
 }
 
 export function ReportExporter({ period, label, sectorStats, totals }: Props) {
@@ -30,7 +29,7 @@ export function ReportExporter({ period, label, sectorStats, totals }: Props) {
 
     // Header
     doc.setFontSize(18);
-    doc.setTextColor(30, 58, 95);
+    doc.setTextColor(18, 52, 155);
     doc.text("Lira District Sector Coordination Platform", 14, 20);
     doc.setFontSize(13);
     doc.setTextColor(60, 60, 60);
@@ -41,30 +40,31 @@ export function ReportExporter({ period, label, sectorStats, totals }: Props) {
 
     // Summary
     doc.setFontSize(11);
-    doc.setTextColor(30, 58, 95);
+    doc.setTextColor(18, 52, 155);
     doc.text("Summary", 14, 50);
     autoTable(doc, {
       startY: 54,
-      head: [["Total", "Approved", "Pending", "Rejected"]],
-      body: [[totals.total, totals.approved, totals.pending, totals.rejected]],
+      head: [["Total", "Published", "Waiting", "Needs correction", "Rejected"]],
+      body: [[totals.total, totals.approved, totals.pending, totals.needs_correction, totals.rejected]],
       theme: "grid",
-      headStyles: { fillColor: [30, 58, 95] },
+      headStyles: { fillColor: [18, 52, 155] },
     });
 
     // Sector breakdown
     const finalY = (doc as any).lastAutoTable.finalY + 10;
     doc.setFontSize(11);
-    doc.setTextColor(30, 58, 95);
+    doc.setTextColor(18, 52, 155);
     doc.text("Sector Breakdown", 14, finalY);
 
     autoTable(doc, {
       startY: finalY + 4,
-      head: [["Sector", "Total", "Approved", "Pending", "Rejected", "Avg Approval"]],
+      head: [["Sector", "Total", "Published", "Waiting", "Needs correction", "Rejected", "Avg review time"]],
       body: sectorStats.map((r) => [
         r.sectorName,
         r.total,
         r.approved,
         r.pending,
+        r.needs_correction,
         r.rejected,
         r.avgApprovalHours !== null
           ? r.avgApprovalHours < 24
@@ -73,7 +73,7 @@ export function ReportExporter({ period, label, sectorStats, totals }: Props) {
           : "—",
       ]),
       theme: "striped",
-      headStyles: { fillColor: [45, 106, 79] },
+      headStyles: { fillColor: [18, 52, 155] },
     });
 
     doc.save(`lira-report-${period}-${Date.now()}.pdf`);
@@ -91,20 +91,21 @@ export function ReportExporter({ period, label, sectorStats, totals }: Props) {
       [`Generated: ${new Date().toLocaleString("en-UG")}`],
       [],
       ["Summary"],
-      ["Total Submissions", "Approved", "Pending", "Rejected"],
-      [totals.total, totals.approved, totals.pending, totals.rejected],
+      ["Total Submissions", "Published", "Waiting", "Needs correction", "Rejected"],
+      [totals.total, totals.approved, totals.pending, totals.needs_correction, totals.rejected],
     ];
     const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
     XLSX.utils.book_append_sheet(wb, ws1, "Summary");
 
     // Sector details sheet
     const sectorData = [
-      ["Sector", "Total", "Approved", "Pending", "Rejected", "Avg Approval (hours)"],
+      ["Sector", "Total", "Published", "Waiting", "Needs correction", "Rejected", "Avg review time (hours)"],
       ...sectorStats.map((r) => [
         r.sectorName,
         r.total,
         r.approved,
         r.pending,
+        r.needs_correction,
         r.rejected,
         r.avgApprovalHours ?? "N/A",
       ]),
@@ -116,13 +117,13 @@ export function ReportExporter({ period, label, sectorStats, totals }: Props) {
   }
 
   return (
-    <div className="flex gap-2">
-      <Button variant="outline" onClick={exportPDF} className="gap-1.5">
-        <FileDownload className="w-4 h-4" />
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" onClick={exportPDF}>
+        <FileDown aria-hidden className="size-5" />
         Export PDF
       </Button>
-      <Button variant="outline" onClick={exportExcel} className="gap-1.5">
-        <FileSpreadsheet className="w-4 h-4" />
+      <Button variant="outline" onClick={exportExcel}>
+        <Sheet aria-hidden className="size-5" />
         Export Excel
       </Button>
     </div>

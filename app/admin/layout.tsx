@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
-import { AdminNav } from "@/components/InternalNav";
+import { prisma } from "@/lib/prisma";
+import { StaffShell } from "@/components/StaffShell";
 
 export default async function AdminLayout({
   children,
@@ -12,12 +13,11 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
+  const waiting = await prisma.update.count({ where: { status: "pending" } });
+
   return (
-    <div className="min-h-screen flex flex-col bg-surface-1">
-      <AdminNav user={user} />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
-        {children}
-      </main>
-    </div>
+    <StaffShell user={user} waiting={waiting}>
+      {children}
+    </StaffShell>
   );
 }

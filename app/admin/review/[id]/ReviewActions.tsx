@@ -4,8 +4,37 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { CheckCircle, XCircle, ExclamationTriangle, ArrowPath } from "@/lib/icons";
+import { CircleCheck, CircleX, PencilLine } from "lucide-react";
+
+const CHOICES = [
+  {
+    value: "approve",
+    label: "Publish",
+    hint: "Goes on the public site now",
+    Icon: CircleCheck,
+    color: "text-published",
+    submit: "Publish this update",
+    variant: "success",
+  },
+  {
+    value: "needs_correction",
+    label: "Ask for a correction",
+    hint: "Goes back to the officer",
+    Icon: PencilLine,
+    color: "text-correction",
+    submit: "Send back to the officer",
+    variant: "warning",
+  },
+  {
+    value: "reject",
+    label: "Reject",
+    hint: "Closed, and never made public",
+    Icon: CircleX,
+    color: "text-rejected",
+    submit: "Reject this update",
+    variant: "destructive",
+  },
+] as const;
 
 export function ReviewActions({ updateId }: { updateId: string }) {
   const router = useRouter();
@@ -17,7 +46,7 @@ export function ReviewActions({ updateId }: { updateId: string }) {
   async function submit() {
     if (!action) return;
     if ((action === "reject" || action === "needs_correction") && !comment.trim()) {
-      setError("A comment is required when rejecting or requesting correction.");
+      setError("Tell the officer why first.");
       return;
     }
     setError("");
@@ -34,113 +63,74 @@ export function ReviewActions({ updateId }: { updateId: string }) {
         router.refresh();
         router.push("/admin/review");
       } else {
-        setError(data.error ?? "Failed to submit review.");
+        setError(data.error ?? "Your decision was not saved. Please try again.");
       }
     } catch {
-      setError("Something went wrong.");
+      setError("Your decision was not saved. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
   }
 
-  return (
-    <Card className="border-2 border-blue-100">
-      <CardHeader>
-        <CardTitle className="text-base">Review Decision</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 gap-2">
-          <button
-            type="button"
-            onClick={() => setAction("approve")}
-            className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border-2 text-sm font-medium transition-all ${
-              action === "approve"
-                ? "border-green-500 bg-secondary-50 text-secondary-800"
-                : "border-border-default hover:border-green-300 text-text-default"
-            }`}
-          >
-            <CheckCircle className="w-4 h-4 text-green-600" />
-            Approve & Publish
-          </button>
-          <button
-            type="button"
-            onClick={() => setAction("needs_correction")}
-            className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border-2 text-sm font-medium transition-all ${
-              action === "needs_correction"
-                ? "border-amber-500 bg-amber-50 text-amber-800"
-                : "border-border-default hover:border-amber-300 text-text-default"
-            }`}
-          >
-            <ExclamationTriangle className="w-4 h-4 text-amber-600" />
-            Request Correction
-          </button>
-          <button
-            type="button"
-            onClick={() => setAction("reject")}
-            className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border-2 text-sm font-medium transition-all ${
-              action === "reject"
-                ? "border-red-500 bg-error-50 text-error-800"
-                : "border-border-default hover:border-red-300 text-text-default"
-            }`}
-          >
-            <XCircle className="w-4 h-4 text-red-600" />
-            Reject
-          </button>
-        </div>
+  const chosen = CHOICES.find((c) => c.value === action);
 
-        {action && (
-          <div className="space-y-1.5">
+  return (
+    <section className="rounded-md bg-wash p-5">
+      <fieldset>
+        <legend className="mb-3 text-lg font-bold text-ink">Your decision</legend>
+        <div className="space-y-2">
+          {CHOICES.map(({ value, label, hint, Icon, color }) => (
+            <label
+              key={value}
+              className="flex items-start gap-3 rounded border border-line-strong bg-paper px-3 py-2.5 hover:border-ink has-checked:border-ink has-checked:ring-1 has-checked:ring-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
+            >
+              <input
+                type="radio"
+                name="decision"
+                value={value}
+                checked={action === value}
+                onChange={() => {
+                  setAction(value);
+                  setError("");
+                }}
+                className="sr-only"
+              />
+              <Icon aria-hidden className={`mt-0.5 size-5 shrink-0 ${color}`} strokeWidth={2.5} />
+              <span className="leading-snug">
+                <span className="block font-semibold text-ink">{label}</span>
+                <span className="block text-sm text-muted">{hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {chosen && (
+        <div className="mt-5 space-y-4">
+          <div className="space-y-2">
             <Label htmlFor="comment">
-              Comment{" "}
-              {(action === "reject" || action === "needs_correction") && (
-                <span className="text-red-600">*</span>
+              {action === "approve" ? (
+                <>
+                  Note for the record <span className="font-normal text-muted">(optional)</span>
+                </>
+              ) : action === "reject" ? (
+                "Why is it rejected?"
+              ) : (
+                "What should the officer change?"
               )}
             </Label>
-            <Textarea
-              id="comment"
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder={
-                action === "approve"
-                  ? "Optional note for the record…"
-                  : "Explain what needs to be changed or why this is rejected…"
-              }
-              rows={3}
-            />
+            <Textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={4} />
           </div>
-        )}
-
-        {error && (
-          <p className="text-sm text-red-600 bg-error-50 border border-error-200 rounded px-3 py-2">
-            {error}
-          </p>
-        )}
-
-        <Button
-          onClick={submit}
-          disabled={!action || loading}
-          className="w-full"
-          variant={
-            action === "approve"
-              ? "success"
-              : action === "reject"
-              ? "destructive"
-              : "warning"
-          }
-        >
-          {loading ? (
-            <ArrowPath className="w-4 h-4 animate-spin" />
-          ) : action === "approve" ? (
-            "Approve & Publish"
-          ) : action === "needs_correction" ? (
-            "Request Correction"
-          ) : action === "reject" ? (
-            "Reject Update"
-          ) : (
-            "Select an action"
+          {error && (
+            <p role="alert" className="font-semibold text-rejected">
+              {error}
+            </p>
           )}
-        </Button>
-      </CardContent>
-    </Card>
+          <Button onClick={submit} disabled={loading} className="w-full" variant={chosen.variant}>
+            {loading ? "Saving…" : chosen.submit}
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }

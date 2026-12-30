@@ -1,176 +1,139 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { Prisma } from "@prisma/client";
+import { Search } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ACTIVE_SECTORS } from "@/lib/sectors";
-import { Card, CardContent } from "@/components/ui/card";
-import { StatusBadge } from "@/components/StatusBadge";
-import { formatDate } from "@/lib/utils";
-import { MapPin, Calendar } from "@/lib/icons";
-import { SectorIcon } from "@/components/SectorIcon";
+import { ACTIVE_SECTORS, describeFields, getSectorConfig } from "@/lib/sectors";
+import { FilterTabs } from "@/components/FilterTabs";
+import { SectorTile } from "@/components/SectorTile";
 import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const metadata: Metadata = { title: "All notices" };
 
 export default async function PublicBulletinPage({
   searchParams,
 }: {
   searchParams: Promise<{ sector?: string; q?: string }>;
 }) {
-  const resolvedSearchParams = await searchParams;
-  const sectorFilter = resolvedSearchParams.sector;
-  const q = resolvedSearchParams.q;
+  const { sector: sectorFilter, q: rawQ } = await searchParams;
+  const q = rawQ?.trim();
 
-  const where: any = { status: "approved" };
-  if (sectorFilter) {
-    where.sector = { key: sectorFilter };
-  }
-  if (q) {
-    where.OR = [
-      { title: { contains: q } },
-      { description: { contains: q } },
-      { location: { contains: q } },
-    ];
-  }
+  const matching: Prisma.UpdateWhereInput = {
+    status: "approved",
+    ...(q
+      ? {
+          OR: [
+            { title: { contains: q, mode: "insensitive" } },
+            { description: { contains: q, mode: "insensitive" } },
+            { location: { contains: q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
 
-  const updates = await prisma.update.findMany({
-    where,
+  const all = await prisma.update.findMany({
+    where: matching,
     orderBy: { publishedAt: "desc" },
     include: { sector: true },
   });
+  const updates = sectorFilter ? all.filter((u) => u.sector.key === sectorFilter) : all;
+
+  const href = (sector?: string) => {
+    const params = new URLSearchParams();
+    if (sector) params.set("sector", sector);
+    if (q) params.set("q", q);
+    const qs = params.toString();
+    return qs ? `/bulletin?${qs}` : "/bulletin";
+  };
+  const sectorName = sectorFilter ? getSectorConfig(sectorFilter)?.name : undefined;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-10">
-      <div className="mb-8">
-        <h1 className="text-h1 text-text-strong mb-2">District Bulletin</h1>
-        <p className="text-text-muted">
-          Official approved updates from all district sectors.
-          {updates.length > 0 && ` Showing ${updates.length} update${updates.length !== 1 ? "s" : ""}.`}
-        </p>
-      </div>
-
-      {/* Filters */}
-      <form className="bg-surface-0 border border-border-default rounded-xl p-4 mb-8 shadow-sm">
-        <div className="grid sm:grid-cols-3 gap-3">
+    <div className="mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <h1 className="text-[2.25rem] leading-tight sm:text-[2.75rem]">
+          {sectorName ? `${sectorName} notices` : "All notices"}
+        </h1>
+        <form role="search" className="flex w-full gap-2 sm:w-auto">
+          {sectorFilter && <input type="hidden" name="sector" value={sectorFilter} />}
           <input
             name="q"
             defaultValue={q}
-            placeholder="Search by keyword or location…"
-            className="h-10 px-3 rounded-md border border-border-default bg-surface-0 text-sm focus:outline-none focus:ring-2 focus:ring-primary-600/30 focus:border-primary-600"
+            aria-label="Search notices by place or topic"
+            placeholder="Your sub-county, road or topic"
+            className="field min-w-0 sm:w-80"
           />
-          <select
-            name="sector"
-            defaultValue={sectorFilter}
-            className="h-10 px-3 rounded-md border border-border-default bg-surface-0 text-sm focus:outline-none focus:ring-2 focus:ring-primary-600/30 focus:border-primary-600"
-          >
-            <option value="">All Sectors</option>
-            {ACTIVE_SECTORS.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-2">
-            <Button type="submit" className="flex-1">
-              Filter
-            </Button>
-            {(sectorFilter || q) && (
-              <Button asChild variant="outline">
-                <Link href="/bulletin">Clear</Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      </form>
-
-      {/* Sector quick-filter pills */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        <Link
-          href="/bulletin"
-          className={`text-sm px-4 py-2 rounded-full border transition-all ${
-            !sectorFilter
-              ? "bg-primary-600 text-white border-primary-600 shadow-sm"
-              : "bg-surface-0 text-text-default border-border-default hover:border-primary-300"
-          }`}
-        >
-          All
-        </Link>
-        {ACTIVE_SECTORS.map((s) => (
-          <Link
-            key={s.key}
-            href={`/bulletin?sector=${s.key}`}
-            className={`text-sm px-4 py-2 rounded-full border transition-all flex items-center gap-2 ${
-              sectorFilter === s.key
-                ? "bg-primary-600 text-white border-primary-600 shadow-sm"
-                : "bg-surface-0 text-text-default border-border-default hover:border-primary-300"
-            }`}
-          >
-            <SectorIcon 
-              iconKey={s.icon} 
-              className={`size-5 p-0 bg-transparent ${sectorFilter === s.key ? "text-white" : "text-primary-600"}`} 
-            />
-            {s.name}
-          </Link>
-        ))}
+          <Button type="submit" className="px-4">
+            <Search aria-hidden className="size-5" />
+            <span className="max-sm:sr-only">Search</span>
+          </Button>
+        </form>
       </div>
 
+      <FilterTabs
+        label="Filter by sector"
+        tabs={[
+          { href: href(), label: "All", active: !sectorFilter, count: all.length },
+          ...ACTIVE_SECTORS.map((s) => ({
+            href: href(s.key),
+            label: s.name,
+            sector: s.key,
+            active: sectorFilter === s.key,
+            count: all.filter((u) => u.sector.key === s.key).length,
+          })),
+        ]}
+      />
+
+      {q && (
+        <p className="mt-5">
+          {updates.length} {updates.length === 1 ? "result" : "results"} for “{q}”.{" "}
+          <Link href={sectorFilter ? `/bulletin?sector=${sectorFilter}` : "/bulletin"} className="text-link">
+            Clear search
+          </Link>
+        </p>
+      )}
+
       {updates.length === 0 ? (
-        <div className="text-center py-20 bg-surface-0 border border-border-default rounded-xl">
-          <p className="text-lg text-text-muted mb-2">No approved updates found.</p>
-          {(sectorFilter || q) && (
-            <Link href="/bulletin" className="text-primary-600 hover:underline text-sm font-medium">
-              Clear filters
+        <div className="py-16">
+          <h2 className="text-2xl">Nothing found</h2>
+          <p className="mt-2 text-lg">
+            Try a nearby town or sub-county, or{" "}
+            <Link href="/bulletin" className="text-link">
+              see all notices
             </Link>
-          )}
+            .
+          </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {updates.map((update) => (
-            <div key={update.id} className="relative flex group">
-              <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary-100 group-hover:bg-primary-500 transition-colors rounded-l-xl z-10" />
-              <Card variant="hover" className="flex-1 border-l-0 rounded-l-none pl-1">
-                <CardContent className="p-5 sm:p-6">
-                  <div className="flex items-start gap-4">
-                    <SectorIcon iconKey={update.sector.icon} className="size-12 p-2.5 rounded-lg flex-shrink-0 mt-0.5 hidden sm:flex" />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-2 flex-wrap">
-                        <span className="text-overline text-text-muted">
-                          {update.sector.name}
-                        </span>
-                        <StatusBadge status={update.status} />
-                      </div>
-                      <Link href={`/bulletin/${update.id}`}>
-                        <h2 className="text-h3 text-text-strong hover:text-primary-700 leading-snug mb-1.5">
-                          {update.title}
-                        </h2>
-                      </Link>
-                      <p className="text-body text-text-default mt-1 line-clamp-2">
-                        {update.description}
+        <ul className="divide-y divide-line">
+          {updates.map((u) => (
+            <li key={u.id}>
+              <Link
+                href={`/bulletin/${u.id}`}
+                className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 py-7 sm:gap-x-6 lg:grid-cols-[auto_minmax(0,1fr)_15rem]"
+              >
+                <SectorTile sector={u.sector.key} size="lg" className="max-sm:size-10 max-sm:[&>svg]:size-5.5" />
+                <div>
+                  <h2 className="text-xl leading-snug group-hover:text-blue sm:text-2xl">{u.title}</h2>
+                  <p className="mt-1 text-muted">{u.location}</p>
+                  <p className="mt-2 line-clamp-2 max-w-[68ch]">{u.description}</p>
+                </div>
+                <div className="col-start-2 mt-3 text-sm lg:col-start-3 lg:mt-1">
+                  <p className="text-muted">{formatDate(u.publishedAt)}</p>
+                  {describeFields(u.sector.key, u.sectorFields)
+                    .slice(0, 1)
+                    .map((f) => (
+                      <p key={f.key} className="font-semibold text-ink">
+                        {f.value}
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-text-muted mt-3">
-                        <span className="flex items-center gap-1">
-                          <MapPin className="size-3.5" />
-                          {update.location}
-                        </span>
-                        {update.publishedAt && (
-                          <span className="flex items-center gap-1">
-                            <Calendar className="size-3.5" />
-                            {formatDate(update.publishedAt)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <Link
-                      href={`/bulletin/${update.id}`}
-                      className="text-primary-600 text-sm font-medium hover:underline flex-shrink-0 hidden md:block"
-                    >
-                      Read more →
-                    </Link>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
+                    ))}
+                </div>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
