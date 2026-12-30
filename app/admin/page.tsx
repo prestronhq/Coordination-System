@@ -9,6 +9,7 @@ import { UpdateRow } from "@/components/UpdateRow";
 import { Button } from "@/components/ui/button";
 import { formatDate, timeAgo } from "@/lib/utils";
 import { DemoScenarioButton } from "./DemoScenarioButton";
+import { requireAdminPage } from "@/lib/guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -47,6 +48,7 @@ async function getOverview() {
 }
 
 export default async function AdminDashboard() {
+  await requireAdminPage();
   const { pending, publishedThisMonth, reviewed, table } = await getOverview();
   const high = pending.filter((u) => u.priority === "high").length;
   const oldest = pending.reduce<Date | null>((d, u) => (!d || u.submittedAt < d ? u.submittedAt : d), null);

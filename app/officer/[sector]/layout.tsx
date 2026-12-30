@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/session";
+import { requireOfficerPage } from "@/lib/guards";
 import { StaffShell } from "@/components/StaffShell";
 
 export default async function OfficerLayout({
@@ -10,14 +9,7 @@ export default async function OfficerLayout({
   params: Promise<{ sector: string }>;
 }) {
   const { sector } = await params;
-  const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-  if (user.role !== "officer" || user.sector !== sector) {
-    redirect("/login");
-  }
+  const user = await requireOfficerPage(sector);
 
   return <StaffShell user={user}>{children}</StaffShell>;
 }

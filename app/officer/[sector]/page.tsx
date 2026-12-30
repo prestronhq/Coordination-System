@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { SquarePen } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { requireOfficerPage } from "@/lib/guards";
 import { getSectorConfig } from "@/lib/sectors";
 import { SectorTile } from "@/components/SectorTile";
 import { UpdateRow } from "@/components/UpdateRow";
@@ -19,8 +18,7 @@ export default async function OfficerDashboard({
   params: Promise<{ sector: string }>;
 }) {
   const { sector } = await params;
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await requireOfficerPage(sector);
 
   const sectorConfig = getSectorConfig(sector);
   const updates = await prisma.update.findMany({

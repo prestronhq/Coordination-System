@@ -4,6 +4,7 @@ import { ACTIVE_SECTORS } from "@/lib/sectors";
 import { FilterTabs } from "@/components/FilterTabs";
 import { SectorTile } from "@/components/SectorTile";
 import { ReportExporter } from "./ReportExporter";
+import { requireAdminPage } from "@/lib/guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -130,6 +131,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ period?: string }>;
 }) {
+  await requireAdminPage();
   const sp = await searchParams;
   const period: Period = sp.period === "quarterly" || sp.period === "annual" ? sp.period : "monthly";
   const { range, sectorStats, totals } = await getReportData(period);

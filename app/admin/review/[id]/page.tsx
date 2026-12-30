@@ -10,12 +10,14 @@ import { SectorTile } from "@/components/SectorTile";
 import { HighPriority, Status } from "@/components/Status";
 import { formatDateTime } from "@/lib/utils";
 import { ReviewActions } from "./ReviewActions";
+import { requireAdminPage } from "@/lib/guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const metadata: Metadata = { title: "Review an update" };
 
 export default async function ReviewDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminPage();
   const { id } = await params;
   const update = await prisma.update.findUnique({ where: { id }, include: { sector: true } });
   if (!update) notFound();

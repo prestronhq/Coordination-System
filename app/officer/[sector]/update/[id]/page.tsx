@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { requireOfficerPage } from "@/lib/guards";
 import { describeFields, PRIORITY_LABELS } from "@/lib/sectors";
 import { FieldList } from "@/components/FieldList";
 import { HighPriority, Status } from "@/components/Status";
@@ -20,8 +20,7 @@ export default async function UpdateDetailPage({
   params: Promise<{ sector: string; id: string }>;
 }) {
   const { sector, id } = await params;
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await requireOfficerPage(sector);
 
   const update = await prisma.update.findUnique({
     where: { id },

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { ACTIVE_SECTORS, STATUS_LABELS } from "@/lib/sectors";
 import { UpdateRow } from "@/components/UpdateRow";
 import { Button } from "@/components/ui/button";
+import { requireAdminPage } from "@/lib/guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -18,6 +19,7 @@ export default async function AdminSearchPage({
 }: {
   searchParams: Promise<{ q?: string; sector?: string; status?: string }>;
 }) {
+  await requireAdminPage();
   const sp = await searchParams;
   const q = sp.q?.trim() ?? "";
   const sector = sp.sector ?? "";

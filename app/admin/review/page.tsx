@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ACTIVE_SECTORS, byUrgency } from "@/lib/sectors";
 import { FilterTabs } from "@/components/FilterTabs";
 import { UpdateRow } from "@/components/UpdateRow";
+import { requireAdminPage } from "@/lib/guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,6 +15,7 @@ export default async function ReviewQueuePage({
 }: {
   searchParams: Promise<{ sector?: string; priority?: string }>;
 }) {
+  await requireAdminPage();
   const { sector = "", priority = "" } = await searchParams;
 
   const open = await prisma.update.findMany({

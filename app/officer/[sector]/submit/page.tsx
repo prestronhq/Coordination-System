@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { requireOfficerPage } from "@/lib/guards";
 import { getSectorConfig, parseFields } from "@/lib/sectors";
 import { UpdateForm } from "./UpdateForm";
 
@@ -18,8 +18,7 @@ export default async function SubmitUpdatePage({
 }) {
   const { sector } = await params;
   const { resubmit } = await searchParams;
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await requireOfficerPage(sector);
   const sectorConfig = getSectorConfig(sector);
   if (!sectorConfig) notFound();
 
