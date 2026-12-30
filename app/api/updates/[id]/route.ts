@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
+import { parseUpdateInput } from "@/lib/validation";
 
 /**
  * PATCH /api/updates/:id
@@ -10,24 +11,26 @@ import { getCurrentUser } from "@/lib/session";
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user || user.role !== "officer") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Your session has ended. Sign in again." }, { status: 401 });
   }
 
   const { id } = await params;
-  const { title, description, location, priority, sectorFields } = await request.json();
-  if (!title?.trim() || !description?.trim() || !location?.trim()) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  const body = await request.json().catch(() => null);
+  const parsed = parseUpdateInput(body, user.sector ?? "");
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
+  const { title, description, location, priority, sectorFields } = parsed.data;
 
   // Ownership and status are part of the write, so a reviewed update can't be changed
   const { count } = await prisma.update.updateMany({
-    where: { id, submittedById: user.id, status: "needs_correction" },
+    where: { id, submittedById: user.id, status: "needs_correction", sector: { key: user.sector ?? "" } },
     data: {
-      title: title.trim(),
-      description: description.trim(),
-      location: location.trim(),
-      priority: ["low", "medium", "high"].includes(priority) ? priority : "medium",
-      sectorFields: JSON.stringify(sectorFields ?? {}),
+      title,
+      description,
+      location,
+      priority,
+      sectorFields: JSON.stringify(sectorFields),
       status: "pending",
     },
   });

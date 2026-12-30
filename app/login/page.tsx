@@ -44,7 +44,7 @@ export default function LoginPage() {
       if (res.ok && data.redirectTo) {
         router.push(data.redirectTo);
       } else {
-        setError(data.error ?? "Invalid username or password.");
+        setError(data.error ?? "Sign in did not work. Please try again.");
       }
     } catch {
       setError("Something went wrong. Please try again.");
