@@ -129,7 +129,7 @@ export default async function AdminDashboard() {
                     <th className="py-1 text-left">
                       <Link
                         href={`/admin/search?sector=${r.key}`}
-                        className="flex items-center gap-3 py-1.5 font-semibold text-ink hover:text-blue"
+                        className="flex min-h-11 items-center gap-3 py-1.5 font-semibold text-ink hover:text-blue"
                       >
                         <SectorTile sector={r.key} size="sm" />
                         {r.name}
