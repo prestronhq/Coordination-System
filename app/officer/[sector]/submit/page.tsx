@@ -34,7 +34,7 @@ export default async function SubmitUpdatePage({
     <div className="max-w-2xl">
       <Link
         href={original ? `/officer/${sector}/update/${original.id}` : `/officer/${sector}`}
-        className="inline-flex items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue"
+        className="inline-flex min-h-11 items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue"
       >
         <ArrowLeft aria-hidden className="size-4" />
         {original ? "Back to the update" : "My updates"}

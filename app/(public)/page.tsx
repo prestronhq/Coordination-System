@@ -127,7 +127,7 @@ export default async function HomePage() {
                   </li>
                 ))}
               </ul>
-              <Link href="/bulletin" className="text-link mt-4 inline-flex items-center gap-1.5 py-2">
+              <Link href="/bulletin" className="text-link mt-4 inline-flex min-h-11 items-center gap-1.5 py-2">
                 See all notices <ArrowRight aria-hidden className="size-4" />
               </Link>
             </div>

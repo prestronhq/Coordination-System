@@ -37,7 +37,7 @@ export default async function BulletinDetailPage({ params }: Params) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6">
-      <Link href="/bulletin" className="inline-flex items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue">
+      <Link href="/bulletin" className="inline-flex min-h-11 items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue">
         <ArrowLeft aria-hidden className="size-4" />
         All notices
       </Link>

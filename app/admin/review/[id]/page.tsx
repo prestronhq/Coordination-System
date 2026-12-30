@@ -51,7 +51,7 @@ export default async function ReviewDetailPage({ params }: { params: Promise<{ i
     <div>
       <Link
         href="/admin/review"
-        className="inline-flex items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue"
+        className="inline-flex min-h-11 items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue"
       >
         <ArrowLeft aria-hidden className="size-4" />
         Review queue
@@ -100,7 +100,7 @@ export default async function ReviewDetailPage({ params }: { params: Promise<{ i
             <section className="rounded-md bg-published-tint p-5">
               <h2 className="text-lg">On the public site</h2>
               <p className="mt-1">Published {formatDateTime(update.publishedAt)}.</p>
-              <Link href={`/bulletin/${update.id}`} className="text-link mt-2 inline-block py-2">
+              <Link href={`/bulletin/${update.id}`} className="text-link mt-2 inline-flex min-h-11 items-center py-2">
                 See the public notice
               </Link>
             </section>

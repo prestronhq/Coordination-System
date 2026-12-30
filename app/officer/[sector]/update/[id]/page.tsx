@@ -38,7 +38,7 @@ export default async function UpdateDetailPage({
     <div>
       <Link
         href={`/officer/${sector}`}
-        className="inline-flex items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue"
+        className="inline-flex min-h-11 items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue"
       >
         <ArrowLeft aria-hidden className="size-4" />
         My updates
@@ -77,7 +77,7 @@ export default async function UpdateDetailPage({
             ]}
           />
           {update.status === "approved" && (
-            <Link href={`/bulletin/${update.id}`} className="text-link mt-4 inline-block py-2">
+            <Link href={`/bulletin/${update.id}`} className="text-link mt-4 inline-flex min-h-11 items-center py-2">
               See it on the public site
             </Link>
           )}

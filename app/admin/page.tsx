@@ -105,7 +105,7 @@ export default async function AdminDashboard() {
                   <UpdateRow key={u.id} update={u} href={`/admin/review/${u.id}`} showStatus={false} />
                 ))}
               </ul>
-              <Link href="/admin/review" className="text-link mt-3 inline-flex items-center gap-1.5 py-2">
+              <Link href="/admin/review" className="text-link mt-3 inline-flex min-h-11 items-center gap-1.5 py-2">
                 Open the review queue <ArrowRight aria-hidden className="size-4" />
               </Link>
             </>

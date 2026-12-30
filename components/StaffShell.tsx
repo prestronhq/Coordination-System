@@ -46,7 +46,7 @@ export function StaffShell({
   }
 
   const brand = (
-    <Link href={home} className="flex items-center gap-3">
+    <Link href={home} className="flex min-h-11 items-center gap-3">
       <span className="rounded bg-white p-1">
         <Image src="/logo.png" alt="" width={312} height={258} className="h-8 w-auto" priority />
       </span>

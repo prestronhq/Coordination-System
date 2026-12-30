@@ -129,7 +129,7 @@ export default function LoginPage() {
                   type="button"
                   aria-pressed={username === acc.username}
                   onClick={() => fillDemo(acc.username, acc.password)}
-                  className="h-10 rounded border border-line-strong px-3 text-sm font-semibold text-ink hover:border-blue hover:text-blue aria-pressed:border-blue aria-pressed:bg-blue-tint"
+                  className="h-11 rounded border border-line-strong px-3 text-sm font-semibold text-ink hover:border-blue hover:text-blue aria-pressed:border-blue aria-pressed:bg-blue-tint"
                 >
                   {acc.label}
                 </button>
@@ -138,7 +138,7 @@ export default function LoginPage() {
           </section>
         </main>
       </div>
-      <div className="relative hidden overflow-hidden bg-linear-to-b from-blue to-[#7ea4f0] lg:block">
+      <div aria-hidden className="relative hidden overflow-hidden bg-linear-to-b from-blue to-[#7ea4f0] lg:block">
         <ul className="relative z-10 grid max-w-md grid-cols-2 gap-x-8 gap-y-6 p-14">
           {ACTIVE_SECTORS.map((s) => (
             <li key={s.key} className="flex items-center gap-4 text-xl font-bold text-white">

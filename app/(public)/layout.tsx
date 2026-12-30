@@ -13,11 +13,11 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
             <p className="text-lg font-bold text-white">Lira District Local Government</p>
             <p className="mt-1">Every notice here is checked by the district before it is published.</p>
           </div>
-          <nav aria-label="Notices by sector">
+          <nav aria-label="Browse by sector">
             <ul className="grid grid-cols-2 gap-x-6 sm:grid-cols-3">
               {ACTIVE_SECTORS.map((s) => (
                 <li key={s.key}>
-                  <Link href={`/bulletin?sector=${s.key}`} className="block py-2 hover:text-white hover:underline">
+                  <Link href={`/bulletin?sector=${s.key}`} className="block py-3 hover:text-white hover:underline">
                     {s.name}
                   </Link>
                 </li>
