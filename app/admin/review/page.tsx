@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { ACTIVE_SECTORS, byUrgency } from "@/lib/sectors";
+import type { Prisma } from "@prisma/client";
+import { ACTIVE_SECTORS } from "@/lib/sectors";
+import { pageByUrgency } from "@/lib/queue";
+import { PAGE_SIZE, pageCount, parsePage } from "@/lib/paging";
+import { Pager } from "@/components/Pager";
 import { FilterTabs } from "@/components/FilterTabs";
 import { UpdateRow } from "@/components/UpdateRow";
 import { requireAdminPage } from "@/lib/guards";
@@ -13,23 +17,42 @@ export const metadata: Metadata = { title: "Review queue" };
 export default async function ReviewQueuePage({
   searchParams,
 }: {
-  searchParams: Promise<{ sector?: string; priority?: string }>;
+  searchParams: Promise<{ sector?: string; priority?: string; page?: string }>;
 }) {
   await requireAdminPage();
-  const { sector = "", priority = "" } = await searchParams;
+  const { sector = "", priority = "", page: rawPage } = await searchParams;
 
-  const open = await prisma.update.findMany({
-    where: { status: { in: ["pending", "needs_correction"] } },
-    include: { sector: true },
-  });
-  open.sort(byUrgency);
+  const filter: Prisma.UpdateWhereInput = {
+    ...(sector ? { sector: { key: sector } } : {}),
+    ...(priority ? { priority } : {}),
+  };
+  const waitingWhere: Prisma.UpdateWhereInput = { status: "pending", ...filter };
+  const RETURNED_SHOWN = 10;
 
-  const pending = open.filter((u) => u.status === "pending");
-  const shown = open.filter(
-    (u) => (!sector || u.sector.key === sector) && (!priority || u.priority === priority)
-  );
-  const waiting = shown.filter((u) => u.status === "pending");
-  const returned = shown.filter((u) => u.status === "needs_correction");
+  // Counts and pages come from the database, so the queue never loads every row
+  const [pendingBySector, waitingCount, returnedCount] = await Promise.all([
+    prisma.update.groupBy({ by: ["sectorId", "priority"], where: { status: "pending" }, _count: { _all: true } }),
+    prisma.update.count({ where: waitingWhere }),
+    prisma.update.count({ where: { status: "needs_correction", ...filter } }),
+  ]);
+  const sectorRows = await prisma.sector.findMany({ select: { id: true, key: true } });
+  const keyOf = (id: string) => sectorRows.find((r) => r.id === id)?.key;
+  const pendingTotal = pendingBySector.reduce((n, g) => n + g._count._all, 0);
+  const pendingHigh = pendingBySector.filter((g) => g.priority === "high").reduce((n, g) => n + g._count._all, 0);
+  const pendingIn = (key: string) =>
+    pendingBySector.filter((g) => keyOf(g.sectorId) === key).reduce((n, g) => n + g._count._all, 0);
+
+  const pages = pageCount(waitingCount);
+  const page = Math.min(parsePage(rawPage), pages);
+  const [waiting, returned] = await Promise.all([
+    pageByUrgency(waitingWhere, page, PAGE_SIZE),
+    prisma.update.findMany({
+      where: { status: "needs_correction", ...filter },
+      orderBy: [{ reviewedAt: "desc" }, { id: "asc" }],
+      take: RETURNED_SHOWN,
+      include: { sector: true },
+    }),
+  ]);
 
   return (
     <div>
@@ -40,25 +63,25 @@ export default async function ReviewQueuePage({
         <FilterTabs
           label="Filter the queue"
           tabs={[
-            { href: "/admin/review", label: "All", active: !sector && !priority, count: pending.length },
+            { href: "/admin/review", label: "All", active: !sector && !priority, count: pendingTotal },
             {
               href: "/admin/review?priority=high",
               label: "High priority",
               active: priority === "high",
-              count: pending.filter((u) => u.priority === "high").length,
+              count: pendingHigh,
             },
             ...ACTIVE_SECTORS.map((s) => ({
               href: `/admin/review?sector=${s.key}`,
               label: s.name,
               sector: s.key,
               active: sector === s.key,
-              count: pending.filter((u) => u.sector.key === s.key).length,
+              count: pendingIn(s.key),
             })),
           ]}
         />
       </div>
 
-      {waiting.length === 0 ? (
+      {waitingCount === 0 ? (
         <div className="py-12">
           <h2 className="text-2xl">Nothing to review here</h2>
           <p className="mt-2 text-lg">
@@ -81,6 +104,8 @@ export default async function ReviewQueuePage({
         </ul>
       )}
 
+      <Pager path="/admin/review" params={{ sector, priority }} page={page} pages={pages} />
+
       {returned.length > 0 && (
         <section className="mt-12">
           <h2 className="text-xl">Back with the officer</h2>
@@ -96,6 +121,13 @@ export default async function ReviewQueuePage({
               </UpdateRow>
             ))}
           </ul>
+          {returnedCount > RETURNED_SHOWN && (
+            <p className="mt-3">
+              <Link href="/admin/search?status=needs_correction" className="text-link">
+                See all {returnedCount} returned updates
+              </Link>
+            </p>
+          )}
         </section>
       )}
     </div>

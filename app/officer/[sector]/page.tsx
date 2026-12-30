@@ -7,34 +7,61 @@ import { getSectorConfig } from "@/lib/sectors";
 import { SectorTile } from "@/components/SectorTile";
 import { UpdateRow } from "@/components/UpdateRow";
 import { Button } from "@/components/ui/button";
+import { Pager } from "@/components/Pager";
+import { PAGE_SIZE, pageCount, parsePage } from "@/lib/paging";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const metadata: Metadata = { title: "My updates" };
 
+const GROUPS = [
+  { title: "Needs your correction", status: "needs_correction" },
+  { title: "Waiting for review", status: "pending" },
+  { title: "Published", status: "approved" },
+  { title: "Rejected", status: "rejected" },
+];
+
 export default async function OfficerDashboard({
   params,
+  searchParams,
 }: {
   params: Promise<{ sector: string }>;
+  searchParams: Promise<{ page?: string }>;
 }) {
   const { sector } = await params;
+  const { page: rawPage } = await searchParams;
   const user = await requireOfficerPage(sector);
 
   const sectorConfig = getSectorConfig(sector);
-  const updates = await prisma.update.findMany({
-    where: { sector: { key: sector }, submittedById: user.id },
-    orderBy: { submittedAt: "desc" },
-    include: { sector: true },
-  });
+  const mine = { sector: { key: sector }, submittedById: user.id };
+  const counted = await prisma.update.groupBy({ by: ["status"], where: mine, _count: { _all: true } });
+  const countOf = (status: string) => counted.find((c) => c.status === status)?._count._all ?? 0;
+  const total = GROUPS.reduce((n, g) => n + countOf(g.status), 0);
 
-  const groups = [
-    { title: "Needs your correction", status: "needs_correction" },
-    { title: "Waiting for review", status: "pending" },
-    { title: "Published", status: "approved" },
-    { title: "Rejected", status: "rejected" },
-  ]
-    .map((g) => ({ ...g, items: updates.filter((u) => u.status === g.status) }))
-    .filter((g) => g.items.length > 0);
+  // The groups run in order, so one page may cover the end of one group and the start of the next
+  const pages = pageCount(total);
+  const page = Math.min(parsePage(rawPage), pages);
+  let skip = (page - 1) * PAGE_SIZE;
+  let room = PAGE_SIZE;
+  const groups = [];
+  for (const g of GROUPS) {
+    const inGroup = countOf(g.status);
+    if (room <= 0) break;
+    if (skip >= inGroup) {
+      skip -= inGroup;
+      continue;
+    }
+    const items = await prisma.update.findMany({
+      where: { ...mine, status: g.status },
+      orderBy: [{ submittedAt: "desc" }, { id: "asc" }],
+      skip,
+      take: room,
+      include: { sector: true },
+    });
+    groups.push({ ...g, items, count: inGroup });
+    room -= items.length;
+    skip = 0;
+  }
 
   return (
     <div className="max-w-4xl">
@@ -51,7 +78,7 @@ export default async function OfficerDashboard({
         </Button>
       </div>
 
-      {updates.length === 0 && (
+      {total === 0 && (
         <div className="mt-12">
           <h2 className="text-2xl">Nothing sent yet</h2>
           <p className="mt-2 max-w-prose text-lg">
@@ -66,7 +93,7 @@ export default async function OfficerDashboard({
           <section key={g.status} className={urgent ? "mt-8 rounded-md bg-correction-tint px-4 pb-1 pt-5 sm:px-6" : "mt-10"}>
             <h2 className="flex items-baseline gap-2 text-xl">
               {g.title}
-              <span className="font-normal tabular-nums text-muted">{g.items.length}</span>
+              <span className="font-normal tabular-nums text-muted">{g.count}</span>
             </h2>
             <ul className="mt-1 divide-y divide-ink/10">
               {g.items.map((u) => (
@@ -88,6 +115,8 @@ export default async function OfficerDashboard({
           </section>
         );
       })}
+
+      <Pager path={`/officer/${sector}`} params={{}} page={page} pages={pages} />
     </div>
   );
 }

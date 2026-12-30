@@ -7,7 +7,9 @@ import { ACTIVE_SECTORS, describeFields, getSectorConfig } from "@/lib/sectors";
 import { FilterTabs } from "@/components/FilterTabs";
 import { SectorTile } from "@/components/SectorTile";
 import { Button } from "@/components/ui/button";
+import { Pager } from "@/components/Pager";
 import { formatDate } from "@/lib/utils";
+import { PAGE_SIZE, pageCount, parsePage } from "@/lib/paging";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -16,9 +18,9 @@ export const metadata: Metadata = { title: "All notices" };
 export default async function PublicBulletinPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sector?: string; q?: string }>;
+  searchParams: Promise<{ sector?: string; q?: string; page?: string }>;
 }) {
-  const { sector: sectorFilter, q: rawQ } = await searchParams;
+  const { sector: sectorFilter, q: rawQ, page: rawPage } = await searchParams;
   const q = rawQ?.trim();
 
   const matching: Prisma.UpdateWhereInput = {
@@ -34,12 +36,26 @@ export default async function PublicBulletinPage({
       : {}),
   };
 
-  const all = await prisma.update.findMany({
-    where: matching,
-    orderBy: { publishedAt: "desc" },
+  // Counts for the tabs come from the database, so no page loads every notice
+  const [grouped, sectors] = await Promise.all([
+    prisma.update.groupBy({ by: ["sectorId"], where: matching, _count: { _all: true } }),
+    prisma.sector.findMany({ select: { id: true, key: true } }),
+  ]);
+  const countByKey = new Map(
+    grouped.map((g) => [sectors.find((s) => s.id === g.sectorId)?.key ?? "", g._count._all])
+  );
+  const allCount = grouped.reduce((sum, g) => sum + g._count._all, 0);
+  const shownCount = sectorFilter ? (countByKey.get(sectorFilter) ?? 0) : allCount;
+
+  const pages = pageCount(shownCount);
+  const page = Math.min(parsePage(rawPage), pages);
+  const updates = await prisma.update.findMany({
+    where: { ...matching, ...(sectorFilter ? { sector: { key: sectorFilter } } : {}) },
+    orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     include: { sector: true },
   });
-  const updates = sectorFilter ? all.filter((u) => u.sector.key === sectorFilter) : all;
 
   const href = (sector?: string) => {
     const params = new URLSearchParams();
@@ -75,20 +91,20 @@ export default async function PublicBulletinPage({
       <FilterTabs
         label="Filter by sector"
         tabs={[
-          { href: href(), label: "All", active: !sectorFilter, count: all.length },
+          { href: href(), label: "All", active: !sectorFilter, count: allCount },
           ...ACTIVE_SECTORS.map((s) => ({
             href: href(s.key),
             label: s.name,
             sector: s.key,
             active: sectorFilter === s.key,
-            count: all.filter((u) => u.sector.key === s.key).length,
+            count: countByKey.get(s.key) ?? 0,
           })),
         ]}
       />
 
       {q && (
         <p className="mt-5">
-          {updates.length} {updates.length === 1 ? "result" : "results"} for “{q}”.{" "}
+          {shownCount} {shownCount === 1 ? "result" : "results"} for “{q}”.{" "}
           <Link href={sectorFilter ? `/bulletin?sector=${sectorFilter}` : "/bulletin"} className="text-link">
             Clear search
           </Link>
@@ -135,6 +151,8 @@ export default async function PublicBulletinPage({
           ))}
         </ul>
       )}
+
+      <Pager path="/bulletin" params={{ sector: sectorFilter, q }} page={page} pages={pages} />
     </div>
   );
 }

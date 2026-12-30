@@ -6,18 +6,18 @@ import { prisma } from "@/lib/prisma";
 import { ACTIVE_SECTORS, STATUS_LABELS } from "@/lib/sectors";
 import { UpdateRow } from "@/components/UpdateRow";
 import { Button } from "@/components/ui/button";
+import { Pager } from "@/components/Pager";
+import { PAGE_SIZE, pageCount, parsePage } from "@/lib/paging";
 import { requireAdminPage } from "@/lib/guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const metadata: Metadata = { title: "All updates" };
 
-const LIMIT = 50;
-
 export default async function AdminSearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; sector?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; sector?: string; status?: string; page?: string }>;
 }) {
   await requireAdminPage();
   const sp = await searchParams;
@@ -25,6 +25,7 @@ export default async function AdminSearchPage({
   const sector = sp.sector ?? "";
   const status = sp.status ?? "";
   const filtered = !!(q || sector || status);
+  const rawPage = sp.page;
 
   const where: Prisma.UpdateWhereInput = {
     ...(sector ? { sector: { key: sector } } : {}),
@@ -40,15 +41,16 @@ export default async function AdminSearchPage({
       : {}),
   };
 
-  const [updates, total] = await Promise.all([
-    prisma.update.findMany({
-      where,
-      orderBy: { submittedAt: "desc" },
-      take: LIMIT,
-      include: { sector: true },
-    }),
-    prisma.update.count({ where }),
-  ]);
+  const total = await prisma.update.count({ where });
+  const pages = pageCount(total);
+  const page = Math.min(parsePage(rawPage), pages);
+  const updates = await prisma.update.findMany({
+    where,
+    orderBy: [{ submittedAt: "desc" }, { id: "asc" }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+    include: { sector: true },
+  });
 
   return (
     <div>
@@ -90,7 +92,7 @@ export default async function AdminSearchPage({
       </form>
 
       <p className="mt-6 text-muted">
-        {total > LIMIT ? `Newest ${LIMIT} of ${total} updates` : `${total} ${total === 1 ? "update" : "updates"}`}
+        {total} {total === 1 ? "update" : "updates"}
         {filtered && (
           <>
             {" "}
@@ -113,6 +115,8 @@ export default async function AdminSearchPage({
           ))}
         </ul>
       )}
+
+      <Pager path="/admin/search" params={{ q, sector, status }} page={page} pages={pages} />
     </div>
   );
 }
