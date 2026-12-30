@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,25 @@ export function UpdateForm({ sector, original }: { sector: SectorConfig; origina
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
+
+  // A draft is kept in this browser tab, so a session that ends mid-way never loses the text
+  const draftKey = `draft:${sector.key}:${original?.id ?? "new"}`;
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(draftKey);
+      if (saved) setForm(JSON.parse(saved));
+    } catch {
+      /* no saved draft, or storage is off */
+    }
+  }, [draftKey]);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(form));
+    } catch {
+      /* storage is off: the text still stays on the page */
+    }
+  }, [draftKey, form]);
 
   const set = (key: keyof Values, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const setExtra = (key: string, value: string) =>
@@ -58,6 +77,7 @@ export function UpdateForm({ sector, original }: { sector: SectorConfig; origina
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setSignedOut(false);
     setSubmitting(true);
     try {
       const { title, description, location, priority, sectorFields } = form;
@@ -66,8 +86,15 @@ export function UpdateForm({ sector, original }: { sector: SectorConfig; origina
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, description, location, priority, sectorFields, sectorKey: sector.key }),
       });
-      const data = await res.json();
-      if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setSignedOut(true);
+      } else if (res.ok) {
+        try {
+          sessionStorage.removeItem(draftKey);
+        } catch {
+          /* nothing to clear */
+        }
         router.push(`/officer/${sector.key}/update/${data.id}`);
         router.refresh();
       } else {
@@ -123,6 +150,7 @@ export function UpdateForm({ sector, original }: { sector: SectorConfig; origina
           value={form.title}
           onChange={(e) => set("title", e.target.value)}
           placeholder="What happened, and where"
+          maxLength={150}
           required
         />
       </Field>
@@ -132,6 +160,7 @@ export function UpdateForm({ sector, original }: { sector: SectorConfig; origina
           value={form.location}
           onChange={(e) => set("location", e.target.value)}
           placeholder="Sub-county, parish, village or road"
+          maxLength={150}
           required
         />
       </Field>
@@ -141,6 +170,7 @@ export function UpdateForm({ sector, original }: { sector: SectorConfig; origina
           value={form.description}
           onChange={(e) => set("description", e.target.value)}
           rows={6}
+          maxLength={4000}
           aria-describedby="description-hint"
           required
         />
@@ -174,6 +204,17 @@ export function UpdateForm({ sector, original }: { sector: SectorConfig; origina
         </div>
       </fieldset>
 
+      {signedOut && (
+        <div role="alert" className="rounded bg-correction-tint px-4 py-3 text-ink">
+          <p className="font-semibold">Your session has ended. Your text is still here.</p>
+          <p className="mt-1">
+            <a href="/login" target="_blank" rel="noopener" className="text-link">
+              Sign in again in a new tab
+            </a>
+            , then come back and press the button below.
+          </p>
+        </div>
+      )}
       {error && (
         <p role="alert" className="rounded bg-rejected-tint px-3 py-2.5 font-semibold text-rejected">
           {error}

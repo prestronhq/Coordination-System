@@ -58,7 +58,7 @@ export function ReviewActions({ updateId }: { updateId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, comment: comment.trim() }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         router.refresh();
         router.push("/admin/review");
