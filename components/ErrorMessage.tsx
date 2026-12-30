@@ -1,6 +1,4 @@
 "use client";
-import { Button } from "@/components/ui/button";
-
 /** Plain words and one way forward. Never shows the error itself. */
 export function ErrorMessage({ reset, where }: { reset: () => void; where: "public" | "staff" }) {
   return (
@@ -11,9 +9,14 @@ export function ErrorMessage({ reset, where }: { reset: () => void; where: "publ
           ? "Nothing you did caused this, and nothing was lost. Try again. If it keeps happening, tell the district office."
           : "The page could not load. Try again in a moment. If it keeps happening, come back later."}
       </p>
-      <Button onClick={reset} className="mt-7">
+      {/* A plain button: the shared Button would add its code to every page's JavaScript */}
+      <button
+        type="button"
+        onClick={reset}
+        className="mt-7 inline-flex h-11 items-center justify-center rounded bg-blue px-5 font-semibold text-white hover:bg-blue-dark"
+      >
         Try again
-      </Button>
+      </button>
     </div>
   );
 }
