@@ -34,7 +34,7 @@ export function UpdateRow({
         {showSector && <SectorTile sector={update.sector.key} />}
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-[1.0625rem] font-semibold leading-snug text-ink group-hover:text-blue">
+            <span className="line-clamp-3 text-[1.0625rem] font-semibold leading-snug text-ink group-hover:text-blue">
               {update.title}
             </span>
             <HighPriority priority={update.priority} />
