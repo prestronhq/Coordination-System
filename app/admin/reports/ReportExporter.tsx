@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FileDown, Sheet } from "lucide-react";
 
@@ -21,6 +22,22 @@ interface Props {
 }
 
 export function ReportExporter({ period, label, sectorStats, totals }: Props) {
+  const [busy, setBusy] = useState<"pdf" | "excel" | null>(null);
+  const [error, setError] = useState("");
+
+  // The PDF and Excel code is only downloaded when someone exports, so a slow phone is not held up by it
+  async function run(kind: "pdf" | "excel", job: () => Promise<void>) {
+    setError("");
+    setBusy(kind);
+    try {
+      await job();
+    } catch {
+      setError("The file could not be made. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function exportPDF() {
     const { default: jsPDF } = await import("jspdf");
     const { default: autoTable } = await import("jspdf-autotable");
@@ -117,15 +134,20 @@ export function ReportExporter({ period, label, sectorStats, totals }: Props) {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button variant="outline" onClick={exportPDF}>
-        <FileDown aria-hidden className="size-5" />
-        Export PDF
-      </Button>
-      <Button variant="outline" onClick={exportExcel}>
-        <Sheet aria-hidden className="size-5" />
-        Export Excel
-      </Button>
+    <div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => run("pdf", exportPDF)} disabled={busy !== null}>
+          <FileDown aria-hidden className="size-5" />
+          {busy === "pdf" ? "Making PDF…" : "Export PDF"}
+        </Button>
+        <Button variant="outline" onClick={() => run("excel", exportExcel)} disabled={busy !== null}>
+          <Sheet aria-hidden className="size-5" />
+          {busy === "excel" ? "Making Excel file…" : "Export Excel"}
+        </Button>
+      </div>
+      <p role="alert" className="mt-2 font-semibold text-rejected empty:hidden">
+        {error}
+      </p>
     </div>
   );
 }
