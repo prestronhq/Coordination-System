@@ -1,102 +1,84 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSectorConfig } from "@/lib/sectors";
-import { StatusBadge } from "@/components/StatusBadge";
-import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, MapPin, Calendar } from "@/lib/icons";
+import { describeFields } from "@/lib/sectors";
+import { FieldList } from "@/components/FieldList";
+import { SectorTile } from "@/components/SectorTile";
 import { formatDate } from "@/lib/utils";
-import { SectorIcon } from "@/components/SectorIcon";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export default async function BulletinDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+type Params = { params: Promise<{ id: string }> };
+
+// Only approved updates visible — enforced at query level
+const getNotice = cache((id: string) =>
+  prisma.update.findFirst({ where: { id, status: "approved" }, include: { sector: true } })
+);
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const notice = await getNotice((await params).id);
+  return { title: notice?.title ?? "Notice not found" };
+}
+
+export default async function BulletinDetailPage({ params }: Params) {
   const { id } = await params;
-
-  // Only approved updates visible — enforced at query level
-  const update = await prisma.update.findFirst({
-    where: { id, status: "approved" },
-    include: { sector: true },
-  });
-
+  const update = await getNotice(id);
   if (!update) notFound();
 
-  const sectorConfig = getSectorConfig(update.sector.key);
-  const sectorFields = JSON.parse(update.sectorFields || "{}");
+  const more = await prisma.update.findMany({
+    where: { status: "approved", sectorId: update.sectorId, id: { not: id } },
+    orderBy: { publishedAt: "desc" },
+    take: 3,
+  });
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
-      <Link
-        href="/bulletin"
-        className="inline-flex items-center gap-1 text-sm font-medium text-text-muted hover:text-text-strong mb-6 transition-colors"
-      >
-        <ArrowLeft className="size-4" />
-        Back to Public Bulletin
+    <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6">
+      <Link href="/bulletin" className="inline-flex min-h-11 items-center gap-1.5 py-2 font-semibold text-muted hover:text-blue">
+        <ArrowLeft aria-hidden className="size-4" />
+        All notices
       </Link>
 
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-4 flex-wrap">
-          <SectorIcon iconKey={update.sector.icon} className="size-10 p-2 rounded-lg" />
-          <span className="text-overline text-text-muted">
+      <article className="mt-6 grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div>
+          <p className="flex items-center gap-3 text-lg font-semibold text-ink">
+            <SectorTile sector={update.sector.key} />
             {update.sector.name}
-          </span>
-          <StatusBadge status={update.status} />
-        </div>
-        <h1 className="text-display font-serif text-text-strong mb-4">
-          {update.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-4 text-small text-text-muted bg-surface-2 p-3 rounded-lg border border-border-default inline-flex">
-          <span className="flex items-center gap-1.5">
-            <MapPin className="size-4 text-primary-500" />
-            {update.location}
-          </span>
-          {update.publishedAt && (
-            <>
-              <span className="text-border-strong hidden sm:block">|</span>
-              <span className="flex items-center gap-1.5">
-                <Calendar className="size-4 text-primary-500" />
-                Published {formatDate(update.publishedAt)}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-
-      <Card className="mb-6">
-        <CardContent className="p-6 sm:p-8">
-          <p className="text-body text-text-strong leading-relaxed whitespace-pre-wrap">
-            {update.description}
           </p>
-        </CardContent>
-      </Card>
+          <h1 className="mt-5 text-[2.25rem] leading-[1.08] sm:text-[3rem]">{update.title}</h1>
+          <p className="mt-6 max-w-[65ch] whitespace-pre-wrap text-lg leading-relaxed text-ink">{update.description}</p>
+        </div>
+        <aside>
+          <h2 className="mb-3 text-xl">Details</h2>
+          <FieldList
+            items={[
+              { key: "location", label: "Where", value: update.location },
+              { key: "published", label: "Published", value: formatDate(update.publishedAt) },
+              ...describeFields(update.sector.key, update.sectorFields, { publicOnly: true }),
+            ]}
+          />
+        </aside>
+      </article>
 
-      {sectorConfig && Object.keys(sectorFields).length > 0 && (
-        <Card>
-          <CardContent className="p-6 sm:p-8">
-            <h2 className="text-overline text-text-strong mb-5">
-              Additional Details
-            </h2>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-6 gap-x-4">
-              {sectorConfig.fields.map((field) => {
-                const val = sectorFields[field.key];
-                if (!val) return null;
-                return (
-                  <div key={field.key} className="bg-surface-1 p-3 rounded-md border border-border-default">
-                    <dt className="text-caption text-text-muted mb-1">
-                      {field.label}
-                    </dt>
-                    <dd className="text-small font-medium text-text-strong">{val}</dd>
-                  </div>
-                );
-              })}
-            </dl>
-          </CardContent>
-        </Card>
+      {more.length > 0 && (
+        <section className="mt-16 border-t border-line pt-8">
+          <h2 className="text-xl">More {update.sector.name.toLowerCase()} notices</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {more.map((u) => (
+              <li key={u.id}>
+                <Link href={`/bulletin/${u.id}`} className="group block py-4">
+                  <span className="block text-lg font-semibold text-ink group-hover:text-blue">{u.title}</span>
+                  <span className="text-sm text-muted">
+                    {u.location}, {formatDate(u.publishedAt)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

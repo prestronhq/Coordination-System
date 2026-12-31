@@ -1,23 +1,26 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
+import { parseUpdateInput } from "@/lib/validation";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user || user.role !== "officer") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Your session has ended. Sign in again." }, { status: 401 });
   }
 
-  const body = await request.json();
-  const { title, description, location, priority, sectorKey, sectorFields } = body;
-
-  if (!title || !description || !location) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-  }
+  const body = await request.json().catch(() => null);
+  const sectorKey = body?.sectorKey;
 
   if (sectorKey !== user.sector) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return NextResponse.json({ error: "You can only send updates for your own sector." }, { status: 403 });
   }
+
+  const parsed = parseUpdateInput(body, sectorKey);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+  const { title, description, location, priority, sectorFields } = parsed.data;
 
   const sector = await prisma.sector.findUnique({ where: { key: sectorKey } });
   if (!sector) {
@@ -27,12 +30,12 @@ export async function POST(request: Request) {
   const update = await prisma.update.create({
     data: {
       sectorId: sector.id,
-      title: title.trim(),
-      description: description.trim(),
-      location: location.trim(),
-      priority: priority ?? "medium",
+      title,
+      description,
+      location,
+      priority,
       status: "pending",
-      sectorFields: JSON.stringify(sectorFields ?? {}),
+      sectorFields: JSON.stringify(sectorFields),
       attachments: "[]",
       submittedById: user.id,
     },

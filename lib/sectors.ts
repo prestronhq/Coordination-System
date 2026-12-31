@@ -1,9 +1,13 @@
+import { formatDay } from "./utils";
+
 export interface SectorFieldDef {
   key: string;
   label: string;
   type: "text" | "number" | "select" | "date";
   options?: string[];
   required?: boolean;
+  /** Staff see it. It is never shown on the public site, because it can name private people. */
+  internal?: boolean;
 }
 
 export interface SectorConfig {
@@ -23,7 +27,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
     fields: [
       {
         key: "type",
-        label: "Update Type",
+        label: "Update type",
         type: "select",
         options: [
           "Power outage",
@@ -36,7 +40,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
       },
       {
         key: "affectedHouseholds",
-        label: "Affected Households (est.)",
+        label: "Affected households (est.)",
         type: "number",
         required: false,
       },
@@ -51,7 +55,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
     fields: [
       {
         key: "type",
-        label: "Update Type",
+        label: "Update type",
         type: "select",
         options: [
           "Construction",
@@ -62,7 +66,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
         ],
         required: true,
       },
-      { key: "roadName", label: "Road Name", type: "text", required: false },
+      { key: "roadName", label: "Road name", type: "text", required: false },
       {
         key: "distanceKm",
         label: "Distance (km)",
@@ -79,7 +83,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
     fields: [
       {
         key: "type",
-        label: "Update Type",
+        label: "Update type",
         type: "select",
         options: [
           "Supply interruption",
@@ -92,7 +96,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
       },
       {
         key: "expectedCompletion",
-        label: "Expected Completion",
+        label: "Expected completion",
         type: "date",
         required: false,
       },
@@ -106,7 +110,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
     fields: [
       {
         key: "type",
-        label: "Update Type",
+        label: "Update type",
         type: "select",
         options: [
           "Immunization campaign",
@@ -119,19 +123,19 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
       },
       {
         key: "targetPopulation",
-        label: "Target Population",
+        label: "Target population",
         type: "text",
         required: false,
       },
       {
         key: "dateRangeStart",
-        label: "Date Range Start",
+        label: "Date range start",
         type: "date",
         required: false,
       },
       {
         key: "dateRangeEnd",
-        label: "Date Range End",
+        label: "Date range end",
         type: "date",
         required: false,
       },
@@ -145,7 +149,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
     fields: [
       {
         key: "type",
-        label: "Update Type",
+        label: "Update type",
         type: "select",
         options: [
           "School construction",
@@ -156,7 +160,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
         ],
         required: true,
       },
-      { key: "schoolName", label: "School Name", type: "text", required: true },
+      { key: "schoolName", label: "School name", type: "text", required: true },
     ],
   },
   {
@@ -167,7 +171,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
     fields: [
       {
         key: "type",
-        label: "Update Type",
+        label: "Update type",
         type: "select",
         options: [
           "Registration",
@@ -180,9 +184,10 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
       },
       {
         key: "partiesInvolved",
-        label: "Parties Involved",
+        label: "Parties involved",
         type: "text",
         required: false,
+        internal: true,
       },
     ],
   },
@@ -206,10 +211,10 @@ export function getSectorConfig(key: string): SectorConfig | undefined {
 }
 
 export const STATUS_LABELS: Record<string, string> = {
-  pending: "Pending Review",
-  approved: "Approved",
+  pending: "Waiting for review",
+  approved: "Published",
   rejected: "Rejected",
-  needs_correction: "Needs Correction",
+  needs_correction: "Needs correction",
 };
 
 export const PRIORITY_LABELS: Record<string, string> = {
@@ -217,3 +222,45 @@ export const PRIORITY_LABELS: Record<string, string> = {
   medium: "Medium",
   high: "High",
 };
+
+const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
+/** High priority first, then whichever has waited longest. */
+export function byUrgency(
+  a: { priority: string; submittedAt: Date },
+  b: { priority: string; submittedAt: Date }
+): number {
+  return (
+    (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) ||
+    a.submittedAt.getTime() - b.submittedAt.getTime()
+  );
+}
+
+export function parseFields(json: string | null | undefined): Record<string, string> {
+  try {
+    return JSON.parse(json || "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Filled-in sector fields, labelled and formatted for reading. */
+export function describeFields(
+  sectorKey: string,
+  json: string,
+  { publicOnly = false }: { publicOnly?: boolean } = {}
+): { key: string; label: string; value: string }[] {
+  const values = parseFields(json);
+  return (getSectorConfig(sectorKey)?.fields ?? [])
+    .filter((f) => values[f.key] && !(publicOnly && f.internal))
+    .map((f) => ({
+      key: f.key,
+      label: f.label,
+      value:
+        f.type === "date"
+          ? formatDay(values[f.key])
+          : f.type === "number"
+            ? Number(values[f.key]).toLocaleString("en-UG")
+            : String(values[f.key]),
+    }));
+}

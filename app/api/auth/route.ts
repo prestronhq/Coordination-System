@@ -3,12 +3,17 @@ import { cookies } from "next/headers";
 import { validateCredentials, SESSION_COOKIE } from "@/lib/auth";
 
 export async function POST(request: Request) {
-  const { username, password } = await request.json();
+  const body = await request.json().catch(() => null);
+  const username = typeof body?.username === "string" ? body.username.trim() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  if (!username || !password) {
+    return NextResponse.json({ error: "Enter your username and password." }, { status: 400 });
+  }
 
-  const user = validateCredentials(username?.trim(), password);
+  const user = validateCredentials(username, password);
   if (!user) {
     return NextResponse.json(
-      { error: "Invalid username or password." },
+      { error: "The username or password is wrong. Check them and try again." },
       { status: 401 }
     );
   }

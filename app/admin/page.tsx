@@ -1,228 +1,170 @@
-import { SectorIcon } from "@/components/SectorIcon";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ACTIVE_SECTORS, FUTURE_SECTORS } from "@/lib/sectors";
-import { StatusBadge, PriorityBadge } from "@/components/StatusBadge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ACTIVE_SECTORS, byUrgency, FUTURE_SECTORS } from "@/lib/sectors";
+import { SectorTile } from "@/components/SectorTile";
+import { Status } from "@/components/Status";
+import { UpdateRow } from "@/components/UpdateRow";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, CircleCheck, Clock, TriangleAlert, CirclePlay } from "@/lib/icons";
-import { timeAgo } from "@/lib/utils";
+import { formatDate, timeAgo } from "@/lib/utils";
 import { DemoScenarioButton } from "./DemoScenarioButton";
+import { requireAdminPage } from "@/lib/guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const metadata: Metadata = { title: "Overview" };
 
-async function getDashboardData() {
+async function getOverview() {
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [total, pending, published, thisMonth, recent, sectorCounts] =
-    await Promise.all([
-      prisma.update.count(),
-      prisma.update.count({ where: { status: "pending" } }),
-      prisma.update.count({ where: { status: "approved" } }),
-      prisma.update.count({
-        where: { status: "approved", publishedAt: { gte: startOfMonth } },
-      }),
-      prisma.update.findMany({
-        orderBy: { submittedAt: "desc" },
-        take: 8,
-        include: { sector: true },
-      }),
-      prisma.update.groupBy({
-        by: ["sectorId"],
-        _count: { id: true },
-        where: { status: "pending" },
-      }),
-    ]);
+  const [pending, publishedThisMonth, reviewed, byStatus, sectors] = await Promise.all([
+    prisma.update.findMany({ where: { status: "pending" }, include: { sector: true } }),
+    prisma.update.count({ where: { status: "approved", publishedAt: { gte: startOfMonth } } }),
+    prisma.update.findMany({
+      where: { reviewedAt: { not: null }, status: { not: "pending" } },
+      orderBy: { reviewedAt: "desc" },
+      take: 5,
+      include: { sector: true },
+    }),
+    prisma.update.groupBy({ by: ["sectorId", "status"], _count: { id: true } }),
+    prisma.sector.findMany(),
+  ]);
 
-  // Enrich sector counts
-  const sectorMap = await prisma.sector.findMany();
-  const enrichedSectorCounts = sectorCounts.map((sc) => {
-    const sector = sectorMap.find((s) => s.id === sc.sectorId);
-    return {
-      sectorId: sc.sectorId,
-      sectorName: sector?.name ?? "Unknown",
-      sectorIcon: sector?.icon ?? "❓",
-      sectorKey: sector?.key ?? "",
-      count: sc._count.id,
-    };
-  });
+  const count = (sectorKey: string, status: string) => {
+    const id = sectors.find((s) => s.key === sectorKey)?.id;
+    return byStatus.find((c) => c.sectorId === id && c.status === status)?._count.id ?? 0;
+  };
+  const table = ACTIVE_SECTORS.map((s) => ({
+    key: s.key,
+    name: s.name,
+    pending: count(s.key, "pending"),
+    correction: count(s.key, "needs_correction"),
+    published: count(s.key, "approved"),
+  }));
 
-  return { total, pending, published, thisMonth, recent, enrichedSectorCounts };
+  return { pending: pending.sort(byUrgency), publishedThisMonth, reviewed, table };
 }
 
 export default async function AdminDashboard() {
-  const { total, pending, published, thisMonth, recent, enrichedSectorCounts } =
-    await getDashboardData();
+  await requireAdminPage();
+  const { pending, publishedThisMonth, reviewed, table } = await getOverview();
+  const high = pending.filter((u) => u.priority === "high").length;
+  const oldest = pending.reduce<Date | null>((d, u) => (!d || u.submittedAt < d ? u.submittedAt : d), null);
+  const withOfficers = table.reduce((n, r) => n + r.correction, 0);
 
   return (
     <div>
-      <div className="flex items-start justify-between mb-6 flex-wrap gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="page-title">Overview</h1>
+        <DemoScenarioButton />
+      </div>
+
+      <section className="on-blue mt-6 grid gap-x-10 gap-y-6 rounded-md bg-blue px-5 py-6 text-white sm:px-8 sm:py-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <div>
-          <h1 className="text-2xl font-bold text-text-strong">District Dashboard</h1>
-          <p className="text-text-muted text-sm mt-1">
-            Overview of all sector updates and pending approvals.
+          <p className="text-[1.75rem] font-bold leading-tight sm:text-[2.25rem]">
+            {pending.length === 0
+              ? "Nothing is waiting for you"
+              : `${pending.length} ${pending.length === 1 ? "update is" : "updates are"} waiting for your decision`}
+          </p>
+          <p className="mt-2 text-lg text-white/90">
+            {pending.length > 0 && oldest
+              ? `${high} high priority. The oldest was sent ${timeAgo(oldest)}.`
+              : "New updates from officers will show here."}
           </p>
         </div>
-        <div className="flex gap-2">
-          <DemoScenarioButton />
-          <Button asChild>
-            <Link href="/admin/review">
-              <ClipboardList className="w-4 h-4" />
-              Review Queue {pending > 0 && `(${pending})`}
-            </Link>
+        {pending.length > 0 && (
+          <Button asChild size="lg" className="bg-white text-blue-deep hover:bg-blue-tint">
+            <Link href={`/admin/review/${pending[0].id}`}>Review the first one</Link>
           </Button>
-        </div>
-      </div>
+        )}
+        <dl className="flex flex-wrap gap-x-10 gap-y-3 border-t border-white/30 pt-5 md:col-span-2">
+          {[
+            ["Back with officers for correction", withOfficers],
+            ["Published this month", publishedThisMonth],
+            ["Published in total", table.reduce((n, r) => n + r.published, 0)],
+          ].map(([label, n]) => (
+            <div key={label} className="flex items-baseline gap-2">
+              <dd className="text-xl font-bold tabular-nums">{n}</dd>
+              <dt className="text-white/90">{label}</dt>
+            </div>
+          ))}
+        </dl>
+      </section>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm text-text-muted">Total Updates</span>
-              <ClipboardList className="w-4 h-4 text-text-subtle" />
-            </div>
-            <div className="text-3xl font-bold text-text-strong">{total}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-warning-200 bg-warning-50">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm text-warning-700">Pending Review</span>
-              <Clock className="w-4 h-4 text-warning-500" />
-            </div>
-            <div className="text-3xl font-bold text-warning-800">{pending}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-secondary-200 bg-secondary-50">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm text-secondary-700">Published</span>
-              <CircleCheck className="w-4 h-4 text-green-500" />
-            </div>
-            <div className="text-3xl font-bold text-secondary-800">{published}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-primary-200 bg-primary-50">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm text-primary-700">This Month</span>
-              <TriangleAlert className="w-4 h-4 text-blue-500" />
-            </div>
-            <div className="text-3xl font-bold text-primary-800">{thisMonth}</div>
-          </CardContent>
-        </Card>
-      </div>
+      <div className="mt-10 grid gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <section>
+          <h2 className="text-xl">Next to review</h2>
+          {pending.length === 0 ? (
+            <p className="mt-3">The queue is clear.</p>
+          ) : (
+            <>
+              <ul className="mt-1 divide-y divide-line">
+                {pending.slice(0, 5).map((u) => (
+                  <UpdateRow key={u.id} update={u} href={`/admin/review/${u.id}`} showStatus={false} />
+                ))}
+              </ul>
+              <Link href="/admin/review" className="text-link mt-3 inline-flex min-h-11 items-center gap-1.5 py-2">
+                Open the review queue <ArrowRight aria-hidden className="size-4" />
+              </Link>
+            </>
+          )}
+        </section>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Activity feed */}
-        <div className="lg:col-span-2">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base">Recent Activity</CardTitle>
-                <Link href="/admin/review" className="text-sm text-primary-700 hover:underline">
-                  View all →
-                </Link>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              {recent.length === 0 ? (
-                <p className="text-text-muted text-sm text-center py-8">No updates yet.</p>
-              ) : (
-                <div className="divide-y divide-gray-100">
-                  {recent.map((update) => (
-                    <Link
-                      key={update.id}
-                      href={`/admin/review/${update.id}`}
-                      className="flex items-start gap-3 px-5 py-3.5 hover:bg-surface-1 transition-colors"
-                    >
-                      <SectorIcon iconKey={update.sector.icon} className="size-8 p-1.5" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium text-sm text-text-strong truncate">
-                            {update.title}
-                          </span>
-                          <StatusBadge status={update.status} />
-                        </div>
-                        <p className="text-xs text-text-muted mt-0.5">
-                          {update.sector.name} · {update.location} · {timeAgo(update.submittedAt)}
-                        </p>
-                      </div>
-                      <PriorityBadge priority={update.priority} className="flex-shrink-0" />
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Sidebar */}
-        <div className="space-y-6">
-          {/* Pending by sector */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Pending by Sector</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {enrichedSectorCounts.length === 0 ? (
-                <p className="text-text-muted text-sm">No pending updates.</p>
-              ) : (
-                <div className="space-y-2">
-                  {enrichedSectorCounts
-                    .sort((a, b) => b.count - a.count)
-                    .map((sc) => (
+        <div className="space-y-12">
+          <section>
+            <h2 className="text-xl">By sector</h2>
+            <table className="mt-3 w-full tabular-nums">
+              <thead>
+                <tr className="border-b border-line-strong text-right text-sm text-muted">
+                  <th className="py-2 text-left font-normal">Sector</th>
+                  <th className="py-2 pl-2 font-normal">Waiting</th>
+                  <th className="py-2 pl-2 font-normal">Published</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {table.map((r) => (
+                  <tr key={r.key} className="text-right">
+                    <th className="py-1 text-left">
                       <Link
-                        key={sc.sectorId}
-                        href={`/admin/review?sector=${sc.sectorKey}`}
-                        className="flex items-center justify-between py-1.5 hover:text-primary-700 transition-colors"
+                        href={`/admin/search?sector=${r.key}`}
+                        className="flex min-h-11 items-center gap-3 py-1.5 font-semibold text-ink hover:text-blue"
                       >
-                        <span className="flex items-center gap-2 text-sm">
-                          <SectorIcon iconKey={sc.sectorIcon} className="size-4 p-0 bg-transparent text-current" />
-                          <span className="text-text-default">{sc.sectorName}</span>
-                        </span>
-                        <span className="bg-warning-100 text-warning-800 text-xs font-semibold px-2 py-0.5 rounded-full">
-                          {sc.count}
-                        </span>
+                        <SectorTile sector={r.key} size="sm" />
+                        {r.name}
                       </Link>
-                    ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                    </th>
+                    <td className={r.pending ? "font-bold text-ink" : "text-muted"}>{r.pending}</td>
+                    <td className="text-ink">{r.published}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-sm text-muted">
+              Planned next: {FUTURE_SECTORS.slice(0, 4).map((s) => s.name).join(", ")} and{" "}
+              {FUTURE_SECTORS.length - 4} more.
+            </p>
+          </section>
 
-          {/* Sectors overview */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">All Sectors</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1">
-              {ACTIVE_SECTORS.map((s) => (
-                <div key={s.key} className="flex items-center gap-2 py-1">
-                  <SectorIcon iconKey={s.icon} className="size-4 p-0 bg-transparent text-current" />
-                  <span className="text-sm text-text-default">{s.name}</span>
-                  <span className="ml-auto text-xs bg-secondary-100 text-secondary-700 px-1.5 py-0.5 rounded">
-                    Active
-                  </span>
-                </div>
-              ))}
-              {FUTURE_SECTORS.slice(0, 4).map((s) => (
-                <div key={s.key} className="flex items-center gap-2 py-1 opacity-50">
-                  <SectorIcon iconKey={s.icon} className="size-4 p-0 bg-transparent text-current" />
-                  <span className="text-sm text-text-subtle">{s.name}</span>
-                  <span className="ml-auto text-xs bg-surface-2 text-text-subtle px-1.5 py-0.5 rounded">
-                    Coming soon
-                  </span>
-                </div>
-              ))}
-              <p className="text-xs text-text-subtle mt-2">
-                +{FUTURE_SECTORS.length - 4} more sectors planned
-              </p>
-            </CardContent>
-          </Card>
+          {reviewed.length > 0 && (
+            <section>
+              <h2 className="text-xl">Your last decisions</h2>
+              <ul className="mt-1 divide-y divide-line">
+                {reviewed.map((u) => (
+                  <li key={u.id}>
+                    <Link href={`/admin/review/${u.id}`} className="group block py-3">
+                      <span className="block font-semibold leading-snug text-ink group-hover:text-blue">{u.title}</span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                        <Status status={u.status} />
+                        {formatDate(u.reviewedAt)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
     </div>

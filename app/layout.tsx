@@ -1,23 +1,19 @@
 import type { Metadata } from "next";
-import { Inter, Source_Serif_4 } from "next/font/google";
+import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-  variable: "--font-inter",
-});
-
-const sourceSerif = Source_Serif_4({
+const schibsted = Schibsted_Grotesk({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-source-serif",
+  variable: "--font-schibsted",
 });
 
 export const metadata: Metadata = {
-  title: "Lira District Sector Coordination Platform",
-  description: "Official sector coordination and public information platform for Lira District, Uganda",
+  title: {
+    default: "Lira District notices",
+    template: "%s | Lira District",
+  },
+  description: "Official notices on power, roads, water, health, education and land from Lira District, Uganda",
 };
 
 export default function RootLayout({
@@ -26,8 +22,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${sourceSerif.variable}`}>
-      <body className="font-sans antialiased bg-surface-1 text-text-default">{children}</body>
+    <html lang="en" className={schibsted.variable}>
+      <body>{children}</body>
     </html>
   );
 }

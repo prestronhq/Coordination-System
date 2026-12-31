@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { CirclePlay, LoaderCircle } from "@/lib/icons";
+import { CirclePlay, LoaderCircle } from "lucide-react";
 
 export function DemoScenarioButton() {
   const [running, setRunning] = useState(false);
@@ -34,20 +34,18 @@ export function DemoScenarioButton() {
   }
 
   return (
-    <div className="flex items-center gap-2">
-      {message && (
-        <span className="text-xs text-gray-600 bg-gray-100 px-2 py-1 rounded">
-          {message}
-        </span>
-      )}
-      <Button variant="outline" onClick={runDemo} disabled={running} className="gap-1.5">
+    <div className="flex flex-wrap items-center gap-3">
+      <Button variant="outline" onClick={runDemo} disabled={running}>
         {running ? (
-          <LoaderCircle className="w-4 h-4 animate-spin" />
+          <LoaderCircle aria-hidden className="size-5 animate-spin" />
         ) : (
-          <CirclePlay className="w-4 h-4 text-green-600" />
+          <CirclePlay aria-hidden className="size-5" />
         )}
-        Run Demo Scenario
+        Run demo scenario
       </Button>
+      <p role="status" className="text-sm empty:hidden">
+        {message}
+      </p>
     </div>
   );
 }
