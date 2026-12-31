@@ -96,3 +96,44 @@ test.describe("paging", () => {
     await admin.close();
   });
 });
+
+test.describe("private details", () => {
+  test("'Parties involved' is shown to staff but never on the public site", async ({ browser, request }) => {
+    const word = `Zzparty${Date.now()}`;
+    const officer = await browser.newContext();
+    await signInQuietly(officer, { username: "land.officer", password: "demo123" });
+    const sent = await officer.request.post("/api/updates", {
+      data: newUpdate(`Land meeting ${word}`, {
+        sectorKey: "land",
+        sectorFields: { type: "Boundary dispute", partiesInvolved: `The ${word} family` },
+      }),
+    });
+    expect(sent.status()).toBe(201);
+    const { id } = await sent.json();
+
+    const admin = await browser.newContext();
+    await signInQuietly(admin, ACCOUNTS.admin);
+    // The administrator sees it while reviewing
+    expect(await (await admin.request.get(`/admin/review/${id}`)).text()).toContain(`The ${word} family`);
+    await admin.request.post(`/api/admin/updates/${id}/review`, { data: { action: "approve" } });
+
+    // The public does not
+    const notice = await request.get(`/bulletin/${id}`);
+    expect(notice.status()).toBe(200);
+    expect(await notice.text()).not.toContain(word + " family");
+    expect(await (await request.get("/bulletin?sector=land")).text()).not.toContain(word + " family");
+    await officer.close();
+    await admin.close();
+  });
+});
+
+test("the report opens on the whole year", async ({ browser }) => {
+  const admin = await browser.newContext();
+  await signInQuietly(admin, ACCOUNTS.admin);
+  const page = await admin.newPage();
+  await page.goto("/admin/reports");
+  await expect(page.getByRole("link", { name: "This year" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "This month" }).click();
+  await expect(page.getByRole("link", { name: "This month" })).toHaveAttribute("aria-current", "page");
+  await admin.close();
+});

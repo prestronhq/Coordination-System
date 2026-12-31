@@ -96,7 +96,7 @@ export default async function HomePage() {
               </p>
               <p className="mt-4 line-clamp-5 text-lg leading-relaxed">{lead.description}</p>
               <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4">
-                {describeFields(lead.sector.key, lead.sectorFields).map((f) => (
+                {describeFields(lead.sector.key, lead.sectorFields, { publicOnly: true }).map((f) => (
                   <div key={f.key}>
                     <dt className="text-sm text-muted">{f.label}</dt>
                     <dd className="text-lg font-bold text-ink">{f.value}</dd>

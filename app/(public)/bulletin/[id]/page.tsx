@@ -57,7 +57,7 @@ export default async function BulletinDetailPage({ params }: Params) {
             items={[
               { key: "location", label: "Where", value: update.location },
               { key: "published", label: "Published", value: formatDate(update.publishedAt) },
-              ...describeFields(update.sector.key, update.sectorFields),
+              ...describeFields(update.sector.key, update.sectorFields, { publicOnly: true }),
             ]}
           />
         </aside>

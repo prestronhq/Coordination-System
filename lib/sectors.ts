@@ -6,6 +6,8 @@ export interface SectorFieldDef {
   type: "text" | "number" | "select" | "date";
   options?: string[];
   required?: boolean;
+  /** Staff see it. It is never shown on the public site, because it can name private people. */
+  internal?: boolean;
 }
 
 export interface SectorConfig {
@@ -185,6 +187,7 @@ export const ACTIVE_SECTORS: SectorConfig[] = [
         label: "Parties involved",
         type: "text",
         required: false,
+        internal: true,
       },
     ],
   },
@@ -244,11 +247,12 @@ export function parseFields(json: string | null | undefined): Record<string, str
 /** Filled-in sector fields, labelled and formatted for reading. */
 export function describeFields(
   sectorKey: string,
-  json: string
+  json: string,
+  { publicOnly = false }: { publicOnly?: boolean } = {}
 ): { key: string; label: string; value: string }[] {
   const values = parseFields(json);
   return (getSectorConfig(sectorKey)?.fields ?? [])
-    .filter((f) => values[f.key])
+    .filter((f) => values[f.key] && !(publicOnly && f.internal))
     .map((f) => ({
       key: f.key,
       label: f.label,

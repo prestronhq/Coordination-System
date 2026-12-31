@@ -133,7 +133,8 @@ export default async function ReportsPage({
 }) {
   await requireAdminPage();
   const sp = await searchParams;
-  const period: Period = sp.period === "quarterly" || sp.period === "annual" ? sp.period : "monthly";
+  // Opens on the whole year, as in the approved design
+  const period: Period = sp.period === "monthly" || sp.period === "quarterly" ? sp.period : "annual";
   const { range, sectorStats, totals } = await getReportData(period);
   const max = Math.max(1, ...sectorStats.map((s) => s.total));
 

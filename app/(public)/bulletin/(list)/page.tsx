@@ -138,7 +138,7 @@ export default async function PublicBulletinPage({
                 </div>
                 <div className="col-start-2 mt-3 text-sm lg:col-start-3 lg:mt-1">
                   <p className="text-muted">{formatDate(u.publishedAt)}</p>
-                  {describeFields(u.sector.key, u.sectorFields)
+                  {describeFields(u.sector.key, u.sectorFields, { publicOnly: true })
                     .slice(0, 1)
                     .map((f) => (
                       <p key={f.key} className="font-semibold text-ink">
